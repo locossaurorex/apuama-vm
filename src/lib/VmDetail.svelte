@@ -6,6 +6,7 @@
   import Actions from './Actions.svelte';
   import Console from './Console.svelte';
   import XmlEditor from './XmlEditor.svelte';
+  import MediaCard from './MediaCard.svelte';
   let { connId, dom } = $props();
 
   let hist = $derived(app.history[`${connId}|${dom.uuid}`] ?? { cpu: [], mem: [] });
@@ -67,6 +68,8 @@
             onchange={(e) => act(connId, dom.uuid, e.currentTarget.checked ? 'autostart-on' : 'autostart-off')} /><span></span></label></dd>
         </dl>
       </div>
+
+      <MediaCard {connId} {dom} />
 
       {#if dom.state === 'shutoff'}
         <div class="danger-zone">

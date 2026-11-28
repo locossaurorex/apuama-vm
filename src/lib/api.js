@@ -15,3 +15,8 @@ export const createApi = {
   options: (connId) => invoke('create_options', { connId }),
   create: (connId, spec) => invoke('create_vm', { connId, spec }),
 };
+
+export const devApi = {
+  listMedia: (connId, uuid) => invoke('list_media', { connId, uuid }),
+  changeMedia: (connId, uuid, target, path) => invoke('change_media', { connId, uuid, target, path }),
+};

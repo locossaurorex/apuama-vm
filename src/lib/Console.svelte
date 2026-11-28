@@ -4,6 +4,7 @@
   import { SpiceMainConn, sendCtrlAltDel } from '../vendor/spice-html5/main.js';
   import { Maximize, Keyboard, RefreshCw, Expand } from '@lucide/svelte';
   import { api } from './api.js';
+  import MediaCard from './MediaCard.svelte';
   let { connId, dom } = $props();
 
   const screenId = `spice-${Math.random().toString(36).slice(2)}`;
@@ -138,6 +139,7 @@
         <Expand size={14} /> Ajustar resolução
       </label>
     {/if}
+    <MediaCard {connId} {dom} compact />
     <button class="btn ghost sm" disabled={status !== 'connected'} onclick={ctrlAltDel}><Keyboard size={14} /> Ctrl+Alt+Del</button>
     <button class="btn ghost sm" onclick={open}><RefreshCw size={14} /> Reconectar</button>
     <button class="btn ghost sm" onclick={() => wrap.requestFullscreen()}><Maximize size={14} /></button>

@@ -85,6 +85,13 @@ fn state_name(s: sys::virDomainState) -> &'static str {
 #[tauri::command]
 pub async fn connect(state: State<'_, AppState>, uri: String) -> CmdResult<HostInfo> {
     let id = uri.clone();
+    // drop a dead handle (e.g. libvirtd restarted) so we reconnect below
+    {
+        let mut conns = state.conns.lock().unwrap();
+        if conns.get(&id).map(|c| !c.is_alive().unwrap_or(false)).unwrap_or(false) {
+            conns.remove(&id);
+        }
+    }
     if !state.conns.lock().unwrap().contains_key(&id) {
         let u = uri.clone();
         let conn = tauri::async_runtime::spawn_blocking(move || Connect::open(Some(&u)))

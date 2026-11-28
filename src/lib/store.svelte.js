@@ -17,7 +17,7 @@ export const app = $state({
 export function toast(msg, kind = 'error') {
   const id = Math.random();
   app.toasts.push({ id, msg: String(msg), kind });
-  setTimeout(() => (app.toasts = app.toasts.filter((t) => t.id !== id)), 6000);
+  setTimeout(() => { app.toasts = app.toasts.filter((t) => t.id !== id); }, 6000);
 }
 
 function savedUris() {
@@ -63,6 +63,21 @@ export async function refresh(connId) {
   }
 }
 
+const reconnecting = new Set();
+async function reconnect(connId) {
+  if (reconnecting.has(connId)) return;
+  reconnecting.add(connId);
+  try {
+    const h = await api.connect(connId);
+    const i = app.hosts.findIndex((x) => x.id === connId);
+    if (i >= 0) app.hosts[i] = h;
+  } catch {
+    // host still down; next tick retries
+  } finally {
+    reconnecting.delete(connId);
+  }
+}
+
 export async function refreshHost(connId) {
   try {
     const h = await api.hostInfo(connId);
@@ -94,6 +109,8 @@ export function friendlyError(msg) {
       (m) => `A rede virtual "${m[1]}" está parada. Inicie-a com: virsh net-start ${m[1]}`],
     [/unable to find any master var store for loader: (\S+)/i,
       (m) => `O firmware UEFI da VM não foi encontrado (${m[1]}). O arquivo foi movido ou apagado? Corrija os caminhos de <loader>/<nvram> na aba XML.`],
+    [/cannot execute binary (\S+): (Permission denied|Permissão negada)/i,
+      (m) => `A libvirt tentou executar ${m[1]} e foi bloqueada (AppArmor). Ela deve usar o QEMU do sistema em /usr/bin; veja o PATH do serviço libvirtd.`],
     [/domain is not running/i, () => 'A VM não está em execução.'],
   ];
   for (const [re, fmt] of rules) {
@@ -112,7 +129,7 @@ export function selectedDomain() {
 export async function start() {
   await Promise.all(savedUris().map((u) => addConnection(u, false)));
   persist();
-  setInterval(() => app.hosts.forEach((h) => refresh(h.id).catch(() => {})), 2000);
+  setInterval(() => app.hosts.forEach((h) => refresh(h.id).catch(() => reconnect(h.id))), 2000);
   setInterval(() => app.hosts.forEach((h) => refreshHost(h.id)), 10000);
 }
 

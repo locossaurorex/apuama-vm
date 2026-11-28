@@ -249,7 +249,7 @@
   li.on .dot { background: var(--accent); color: #fff; }
   li.done .dot { background: var(--ok); color: #0a0c12; }
   .hostline { margin-top: auto; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .08em; }
-  .content { flex: 1; display: flex; flex-direction: column; padding: 26px 30px 20px; gap: 18px; overflow: auto; }
+  .content { flex: 1; display: flex; flex-direction: column; padding: 26px 30px 0; gap: 16px; overflow: auto; }
   h2 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
   .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .choice { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 16px; border-radius: 14px;
@@ -267,7 +267,7 @@
     color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
   .os i { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 12px; color: #fff; flex-shrink: 0; }
   .os.on { border-color: var(--accent); }
-  .res { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 14px; background: var(--surface-2); }
+  .res { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); }
   .rhead { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
   .rhead b { margin-left: auto; color: var(--text); font-size: 16px; }
   input[type=range] { width: 100%; accent-color: var(--accent); }
@@ -284,5 +284,6 @@
   .tg input:checked + .sw::before { transform: translateX(15px); }
   .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; padding: 14px 16px; border-radius: 12px; border: 1px dashed var(--border-strong); font-size: 13px; }
   .summary span { display: block; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; }
-  footer { margin-top: auto; display: flex; justify-content: space-between; padding-top: 6px; }
+  footer { margin-top: auto; display: flex; justify-content: space-between; padding: 14px 0 0;
+    position: sticky; bottom: 0; background: var(--surface); box-shadow: 0 -12px 16px -8px var(--surface); padding-bottom: 20px; }
 </style>

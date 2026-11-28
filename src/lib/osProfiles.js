@@ -7,7 +7,7 @@ export const OS_PROFILES = [
     match: /debian-(\d+)/i, osinfo: (m) => `http://debian.org/debian/${m?.[1] ?? '12'}` },
   { id: 'fedora', label: 'Fedora', family: 'linux', color: '#51A2DA', mem: 4096, cpus: 2, disk: 30, efi: true,
     match: /fedora.*?-(\d{2})/i, osinfo: (m) => `http://fedoraproject.org/fedora/${m?.[1] ?? '41'}` },
-  { id: 'linux', label: 'Outro Linux', family: 'linux', color: '#F5C211', mem: 2048, cpus: 2, disk: 20, efi: true,
+  { id: 'linux', label: 'Other Linux', labelKey: 'os.linux', family: 'linux', color: '#F5C211', mem: 2048, cpus: 2, disk: 20, efi: true,
     match: /arch|mint|manjaro|opensuse|alpine|rocky|alma|centos|pop-os|kali/i, osinfo: () => 'http://libosinfo.org/linux/2022' },
   { id: 'win11', label: 'Windows 11', family: 'windows', color: '#0078D4', mem: 8192, cpus: 4, disk: 80, efi: true, tpm: true,
     match: /win(dows)?[ _-]?11/i, osinfo: () => 'http://microsoft.com/win/11' },
@@ -15,7 +15,7 @@ export const OS_PROFILES = [
     match: /win(dows)?[ _-]?10/i, osinfo: () => 'http://microsoft.com/win/10' },
   { id: 'win7', label: 'Windows 7', family: 'windows-legacy', color: '#3E8EDE', mem: 2048, cpus: 2, disk: 40, efi: false,
     match: /win(dows)?[ _-]?7|GRTMPVOL/i, osinfo: () => 'http://microsoft.com/win/7' },
-  { id: 'other', label: 'Outro', family: 'other', color: '#8A90A2', mem: 2048, cpus: 2, disk: 20, efi: false,
+  { id: 'other', label: 'Other', labelKey: 'os.other', family: 'other', color: '#8A90A2', mem: 2048, cpus: 2, disk: 20, efi: false,
     match: null, osinfo: () => null },
 ];
 

@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { Server, Plus } from '@lucide/svelte';
   import { app, fmtMem } from './store.svelte.js';
   import Sparkline from './Sparkline.svelte';
@@ -12,16 +13,16 @@
 
 <section class="dash">
   <header>
-    <h1>Visão geral</h1>
-    <p>{app.hosts.length} {app.hosts.length === 1 ? 'host' : 'hosts'} · {running.length} de {all.length} VMs em execução</p>
+    <h1>{t('nav.overview')}</h1>
+    <p>{t('dash.summary', { hosts: t(app.hosts.length === 1 ? 'dash.host' : 'dash.hosts', { n: app.hosts.length }), running: running.length, total: all.length })}</p>
   </header>
 
   {#if !app.hosts.length}
     <div class="empty card">
       <Server size={40} />
-      <h3>Nenhuma conexão</h3>
-      <p>Conecte em um host libvirt local ou remoto via SSH.</p>
-      <button class="btn primary" onclick={onconnect}>Nova conexão</button>
+      <h3>{t('dash.noConn')}</h3>
+      <p>{t('dash.noConnHint')}</p>
+      <button class="btn primary" onclick={onconnect}>{t('nav.newConnection')}</button>
     </div>
   {/if}
 
@@ -35,10 +36,10 @@
           <div class="hmeta">{h.uri} · {h.hypervisor} · libvirt {h.lib_version}</div>
         </div>
         <div class="hstats">
-          <div><b>{h.cpus}</b><span>CPUs</span></div>
-          <div><b>{fmtMem(h.used_memory_kib)}</b><span>de {fmtMem(h.memory_kib)}</span></div>
+          <div><b>{h.cpus}</b><span>{t('dash.cpus')}</span></div>
+          <div><b>{fmtMem(h.used_memory_kib)}</b><span>{t('dash.of', { v: fmtMem(h.memory_kib) })}</span></div>
           <div class="bar"><i style="width:{((h.used_memory_kib) / h.memory_kib) * 100}%"></i></div>
-          <button class="btn primary" onclick={() => (app.wizard = h.id)}><Plus size={16} /> Nova VM</button>
+          <button class="btn primary" onclick={() => (app.wizard = h.id)}><Plus size={16} /> {t('nav.newVm')}</button>
         </div>
       </div>
     </div>
@@ -60,7 +61,7 @@
           <Actions connId={h.id} dom={d} compact />
         </div>
       {:else}
-        <div class="none">Nenhuma VM neste host.</div>
+        <div class="none">{t('dash.noVms')}</div>
       {/each}
     </div>
   {/each}

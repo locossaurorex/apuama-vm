@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { untrack } from 'svelte';
   import { Save, RotateCcw } from '@lucide/svelte';
   import { api } from './api.js';
@@ -15,7 +16,7 @@
   async function save() {
     try {
       await api.defineXml(connId, text);
-      toast(dom.state === 'running' ? 'XML salvo. Vale no próximo boot da VM.' : 'XML salvo.', 'ok');
+      toast(dom.state === 'running' ? t('xml.savedNextBoot') : t('xml.saved'), 'ok');
       await load();
     } catch (e) { toast(e); }
   }
@@ -26,10 +27,10 @@
 
 <div class="xml">
   <div class="bar">
-    <span class="hint">Configuração persistente (inativa) do domínio</span>
+    <span class="hint">{t('xml.hint')}</span>
     <div class="sp"></div>
-    <button class="btn ghost sm" disabled={!dirty} onclick={() => (text = original)}><RotateCcw size={14} /> Descartar</button>
-    <button class="btn primary sm" disabled={!dirty} onclick={save}><Save size={14} /> Aplicar</button>
+    <button class="btn ghost sm" disabled={!dirty} onclick={() => (text = original)}><RotateCcw size={14} /> {t('xml.discard')}</button>
+    <button class="btn primary sm" disabled={!dirty} onclick={save}><Save size={14} /> {t('xml.apply')}</button>
   </div>
   <textarea bind:value={text} spellcheck="false"
     onkeydown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); if (dirty) save(); } }}></textarea>

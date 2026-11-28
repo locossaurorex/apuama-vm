@@ -258,12 +258,12 @@ pub async fn create_vm(state: State<'_, AppState>, conn_id: String, spec: VmSpec
     let c = state.conn(&conn_id)?;
     tauri::async_runtime::spawn_blocking(move || -> CmdResult<String> {
         if !valid_name(&spec.name) {
-            return Err("nome inválido: use letras, números, '.', '_' ou '-' (até 64)".into());
+            return Err("invalid name: use letters, digits, '.', '_' or '-' (max 64)".into());
         }
         if Domain::lookup_by_name(&c, &spec.name).is_ok() {
-            return Err(format!("já existe uma VM chamada \"{}\"", spec.name));
+            return Err(format!("a VM named \"{}\" already exists", spec.name));
         }
-        let (emulator, _) = find_emulator(&c).ok_or("nenhum QEMU x86_64 utilizável foi encontrado neste host")?;
+        let (emulator, _) = find_emulator(&c).ok_or("no usable x86_64 QEMU was found on this host")?;
 
         // disk: create a qcow2 volume in the chosen pool, or reuse an existing file
         let mut created: Option<StorageVol> = None;
@@ -280,7 +280,7 @@ pub async fn create_vm(state: State<'_, AppState>, conn_id: String, spec: VmSpec
                 created = Some(vol);
                 path
             }
-            _ => return Err("informe o tamanho do disco ou um disco existente".into()),
+            _ => return Err("provide a disk size or an existing disk".into()),
         };
 
         let xml = build_xml(&spec, &emulator, &disk_path);
@@ -295,7 +295,7 @@ pub async fn create_vm(state: State<'_, AppState>, conn_id: String, spec: VmSpec
         };
         let uuid = dom.get_uuid_string().map_err(e)?;
         if spec.start {
-            dom.create().map_err(|err| format!("VM criada, mas falhou ao ligar: {err}"))?;
+            dom.create().map_err(|err| format!("VM created, but failed to start: {err}"))?;
         }
         Ok(uuid)
     })

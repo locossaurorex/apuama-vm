@@ -1,5 +1,7 @@
 <script>
-  import { Plus, LayoutGrid, Unplug } from '@lucide/svelte';
+  import { t } from './i18n.svelte.js';
+  import { Plus, LayoutGrid, Unplug, Languages } from '@lucide/svelte';
+  import { i18n, setLocale, LOCALES } from './i18n.svelte.js';
   import { app, removeConnection } from './store.svelte.js';
   import StatePill from './StatePill.svelte';
   let { onconnect } = $props();
@@ -17,7 +19,7 @@
   </div>
 
   <button class="nav" class:on={!app.selected} onclick={() => (app.selected = null)}>
-    <LayoutGrid size={16} /> Visão geral
+    <LayoutGrid size={16} /> {t('nav.overview')}
   </button>
 
   <div class="scroll">
@@ -26,8 +28,8 @@
         <div class="ghead">
           <span title={h.uri}>{h.hostname}</span>
           <span class="gact">
-            <button class="icon add-vm" title="Nova VM" onclick={() => (app.wizard = h.id)}><Plus size={14} /></button>
-            <button class="icon" title="Desconectar" onclick={() => removeConnection(h.id)}><Unplug size={13} /></button>
+            <button class="icon add-vm" title={t('nav.newVm')} onclick={() => (app.wizard = h.id)}><Plus size={14} /></button>
+            <button class="icon" title={t('nav.disconnect')} onclick={() => removeConnection(h.id)}><Unplug size={13} /></button>
           </span>
         </div>
         {#each app.domains[h.id] ?? [] as d (d.uuid)}
@@ -42,7 +44,13 @@
     {/each}
   </div>
 
-  <button class="btn ghost add" onclick={onconnect}><Plus size={16} /> Nova conexão</button>
+  <button class="btn ghost add" onclick={onconnect}><Plus size={16} /> {t('nav.newConnection')}</button>
+  <label class="lang" title={t('common.language')}>
+    <Languages size={14} />
+    <select value={i18n.locale} onchange={(e) => setLocale(e.currentTarget.value)}>
+      {#each Object.entries(LOCALES) as [code, name]}<option value={code}>{name}</option>{/each}
+    </select>
+  </label>
 </aside>
 
 <style>
@@ -64,4 +72,8 @@
   .vm .n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pct { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
   .add { justify-content: center; }
+  .lang { display: flex; align-items: center; gap: 8px; padding: 4px 10px; color: var(--text-3); font-size: 12px; }
+  .lang select { flex: 1; appearance: none; -webkit-appearance: none; background: transparent; border: 0; color: var(--text-2); font: inherit; cursor: pointer; padding: 4px 0; outline: none; }
+  .lang select option { background: var(--surface); color: var(--text); }
+  .lang select:hover { color: var(--text); }
 </style>

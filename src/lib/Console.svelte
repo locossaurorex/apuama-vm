@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { ask } from './dialog.svelte.js';
   import { untrack } from 'svelte';
   import RFB from '@novnc/novnc';
@@ -43,11 +44,11 @@
     rfb.addEventListener('disconnect', (e) => {
       if (client?.obj !== rfb) return;
       status = e.detail.clean ? 'idle' : 'error';
-      if (!e.detail.clean) error = 'Conexão VNC perdida';
+      if (!e.detail.clean) error = t('con.vncLost');
       client = null;
     });
     rfb.addEventListener('credentialsrequired', async () => {
-      const r = await ask({ title: 'Senha VNC', input: { label: 'Senha', type: 'password' }, confirmLabel: 'Conectar' });
+      const r = await ask({ title: t('con.vncPassword'), input: { label: t('con.password'), type: 'password' }, confirmLabel: t('con.connect') });
       if (r) rfb.sendCredentials({ password: r.value });
     });
     client = { kind: 'vnc', obj: rfb };
@@ -137,25 +138,25 @@
 <div class="console">
   <div class="bar">
     <span class="st {status}">
-      {({ idle: 'Desconectado', connecting: 'Conectando…', connected: 'Conectado', error: 'Erro' })[status]}
+      {t(`con.${status}`)}
       {#if kind}<span class="kind">{kind.toUpperCase()}</span>{/if}
     </span>
     <div class="sp"></div>
     {#if kind === 'spice'}
-      <label class="fit" title="Pede ao agente SPICE do convidado para ajustar a resolução à janela">
+      <label class="fit" title={t('con.fitHint')}>
         <input type="checkbox" bind:checked={fitGuest} onchange={() => { fitScale(); requestGuestResize(); }} />
-        <Expand size={14} /> Ajustar resolução
+        <Expand size={14} /> {t('con.fit')}
       </label>
     {/if}
     <MediaCard {connId} {dom} compact />
     <button class="btn ghost sm" disabled={status !== 'connected'} onclick={ctrlAltDel}><Keyboard size={14} /> Ctrl+Alt+Del</button>
-    <button class="btn ghost sm" onclick={open}><RefreshCw size={14} /> Reconectar</button>
+    <button class="btn ghost sm" onclick={open}><RefreshCw size={14} /> {t('con.reconnect')}</button>
     <button class="btn ghost sm" onclick={() => wrap.requestFullscreen()}><Maximize size={14} /></button>
   </div>
   <div class="wrap" class:spice={kind === 'spice'} bind:this={wrap}>
     <div class="screen" id={screenId} bind:this={screen}></div>
     {#if dom.state === 'shutoff'}
-      <div class="msg">A VM está desligada.</div>
+      <div class="msg">{t('con.off')}</div>
     {:else if status === 'error'}
       <div class="msg err">{error}</div>
     {/if}

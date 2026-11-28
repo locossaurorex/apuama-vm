@@ -14,5 +14,5 @@ export default defineConfig({
     // the inotify queue and silently drops events for the frontend sources
     watch: { ignored: ['**/src-tauri/**'] },
   },
-  build: { target: 'es2022' },
+  build: { target: 'es2022', chunkSizeWarningLimit: 2000 },
 });

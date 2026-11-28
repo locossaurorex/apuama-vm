@@ -28,7 +28,7 @@ impl AppState {
             .unwrap()
             .get(id)
             .cloned()
-            .ok_or_else(|| format!("conexão não encontrada: {id}"))
+            .ok_or_else(|| format!("connection not found: {id}"))
     }
 }
 
@@ -248,7 +248,7 @@ pub async fn domain_action(
             "autostart-on" => d.set_autostart(true).map(|_| ()),
             "autostart-off" => d.set_autostart(false).map(|_| ()),
             "undefine" => d.undefine_flags(sys::VIR_DOMAIN_UNDEFINE_NVRAM).map(|_| ()),
-            other => return Err(format!("ação desconhecida: {other}")),
+            other => return Err(format!("unknown action: {other}")),
         }
         .map_err(e)
     })

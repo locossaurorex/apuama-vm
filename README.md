@@ -42,17 +42,17 @@ virt-manager is used as a **behavioural reference** (which XML to generate, sens
 - **Snapshots** — external snapshots, so they work with UEFI VMs (libvirt refuses internal ones there); running VMs keep their memory state and come back exactly where they were
 - **Guest information** (qemu-guest-agent) — OS, hostname, kernel, IP addresses and filesystem usage; IPs fall back to libvirt's DHCP leases when there is no agent
 - **XML editor** — the full domain XML for anything the UI does not cover yet
-- Friendly explanations for common libvirt errors, dark and light themes
+- Friendly explanations for common libvirt errors, dark and light themes, English and Portuguese UI
 
 | Console | Hardware | New VM |
 |---|---|---|
 | ![Console](docs/screenshots/console.png) | ![Hardware](docs/screenshots/hardware.png) | ![Wizard](docs/screenshots/wizard.png) |
 
-> The interface is currently in Brazilian Portuguese. Translations (starting with English) are planned.
+> The interface is available in **English** and **Brazilian Portuguese** (follows your system language; switch at the bottom of the sidebar). Translations are a single file: `src/lib/i18n.svelte.js` — contributions welcome!
 
 ## Install / build
 
-There are no packaged releases yet; build from source.
+Download a `.deb`, `.rpm`, Arch package or AppImage from the [releases page](https://github.com/locossaurorex/apuama-vm/releases), or build from source.
 
 ### Dependencies (Debian/Ubuntu)
 
@@ -116,7 +116,7 @@ npm run tauri build    # release bundle (.deb, .rpm, AppImage)
 3. ~~Hardware editing, snapshots, USB/PCI passthrough~~
 4. Storage pools/volumes and virtual networks management
 5. Migration, cloning, SPICE audio/USB redirection
-6. English UI and translations
+6. ~~English UI~~ — more translations welcome
 7. macOS build (connecting to remote hosts over SSH)
 
 Contributions, bug reports and ideas are welcome — please open an issue.
@@ -135,6 +135,6 @@ O **Apuama** é um gerenciador de máquinas virtuais libvirt/KVM com interface m
 
 **Principais recursos:** conexões locais e remotas via SSH, painel com gráficos ao vivo, console SPICE/VNC embutido, assistente de criação de VMs com padrões por sistema operacional, edição de hardware (CPU, memória, boot, discos, rede, mídia), passthrough USB/PCI, snapshots compatíveis com UEFI, informações do convidado via qemu-guest-agent e editor de XML.
 
-**Como compilar:** instale as dependências listadas acima e rode `npm install` seguido de `npm run tauri dev`. A interface está em português; a tradução para inglês está nos planos.
+**Como instalar:** baixe o `.deb`, `.rpm`, pacote do Arch ou AppImage na página de [releases](https://github.com/locossaurorex/apuama-vm/releases), ou compile com `npm install` e `npm run tauri dev`. A interface segue o idioma do sistema (português ou inglês) e pode ser trocada no rodapé da barra lateral.
 
 Sugestões e contribuições são bem-vindas — abra uma *issue*.

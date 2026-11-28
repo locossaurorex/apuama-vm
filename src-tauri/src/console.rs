@@ -57,7 +57,7 @@ fn parse_graphics(xml: &str) -> CmdResult<Graphics> {
     let (idx, g) = ["vnc", "spice"]
         .iter()
         .find_map(|t| all.iter().enumerate().find(|(_, n)| n.attribute("type") == Some(*t)))
-        .ok_or("esta VM não tem display VNC nem SPICE")?;
+        .ok_or("this VM has no VNC or SPICE display")?;
     let port = g.attribute("port").and_then(|p| p.parse::<i32>().ok()).filter(|p| *p > 0).map(|p| p as u16);
     let host = match g.attribute("listen").unwrap_or("127.0.0.1") {
         "" | "0.0.0.0" | "::" => "127.0.0.1",
@@ -124,7 +124,7 @@ async fn open_backend(conn: Arc<Connect>, uri: &str, uuid: &str, g: &Graphics) -
             Err(e) if g.port.is_none() => return Err(e),
             Err(_) => {} // fall back to TCP
         }
-        let port = g.port.ok_or("display sem porta TCP")?;
+        let port = g.port.ok_or("display has no TCP port")?;
         let s = TcpStream::connect((g.host.as_str(), port))
             .await
             .map_err(|x| format!("{} {}:{port}: {x}", g.kind, g.host))?;
@@ -132,9 +132,9 @@ async fn open_backend(conn: Arc<Connect>, uri: &str, uuid: &str, g: &Graphics) -
         return Ok((Box::new(r), Box::new(w)));
     }
 
-    let (target, ssh_port) = ssh_target(uri).ok_or("console remoto só é suportado em conexões qemu+ssh://")?;
+    let (target, ssh_port) = ssh_target(uri).ok_or("remote consoles are only supported over qemu+ssh:// connections")?;
     let port = g.port.ok_or(
-        "o display desta VM não escuta em porta TCP (listen type='none'); em hosts remotos isso ainda não é suportado",
+        "this VM's display does not listen on a TCP port (listen type='none'), which is not supported on remote hosts yet",
     )?;
     let mut cmd = Command::new("ssh");
     cmd.args(["-o", "BatchMode=yes", "-T"]);

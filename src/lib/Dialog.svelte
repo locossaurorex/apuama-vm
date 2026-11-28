@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { dialogState } from './dialog.svelte.js';
   import { TriangleAlert } from '@lucide/svelte';
 
@@ -47,8 +48,8 @@
         <label class="chk"><input type="checkbox" bind:checked /> {d.checkbox.label}</label>
       {/if}
       <div class="foot">
-        <button class="btn ghost" onclick={() => close(false)}>Cancelar</button>
-        <button class="btn {d.danger ? 'danger-btn' : 'primary'}" onclick={() => close(true)}>{d.confirmLabel ?? 'OK'}</button>
+        <button class="btn ghost" onclick={() => close(false)}>{t('common.cancel')}</button>
+        <button class="btn {d.danger ? 'danger-btn' : 'primary'}" onclick={() => close(true)}>{d.confirmLabel ?? t('common.ok')}</button>
       </div>
     </div>
   </div>

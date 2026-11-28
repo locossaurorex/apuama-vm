@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { confirmAsk } from './dialog.svelte.js';
   import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2, ServerCog, History } from '@lucide/svelte';
   import { app, fmtMem, act } from './store.svelte.js';
@@ -18,10 +19,10 @@
   let on = $derived(dom.state === 'running');
   let memUsed = $derived(dom.used_mem_kib ?? dom.mem_kib);
 
-  const tabs = [['overview', 'Visão geral', LayoutGrid], ['console', 'Console', Monitor], ['hardware', 'Hardware', ServerCog], ['snapshots', 'Snapshots', History], ['xml', 'XML', FileCode]];
+  const tabs = [['overview', 'tab.overview', LayoutGrid], ['console', 'tab.console', Monitor], ['hardware', 'tab.hardware', ServerCog], ['snapshots', 'tab.snapshots', History], ['xml', 'tab.xml', FileCode]];
 
   async function undefine() {
-    if (await confirmAsk(`Remover "${dom.name}"?`, 'A definição da VM será apagada. Os arquivos de disco NÃO serão apagados.', { danger: true, confirmLabel: 'Remover VM' })) {
+    if (await confirmAsk(t('vm.removeTitle', { name: dom.name }), t('vm.removeMsg'), { danger: true, confirmLabel: t('vm.remove') })) {
       act(connId, dom.uuid, 'undefine');
       app.selected = null;
     }
@@ -40,7 +41,7 @@
 
   <nav class="tabs">
     {#each tabs as [k, label, Icon]}
-      <button class:on={app.tab === k} onclick={() => (app.tab = k)}><Icon size={15} /> {label}</button>
+      <button class:on={app.tab === k} onclick={() => (app.tab = k)}><Icon size={15} /> {t(label)}</button>
     {/each}
   </nav>
 
@@ -48,28 +49,28 @@
     {#if app.tab === 'overview'}
       <div class="cards">
         <div class="card stat">
-          <div class="head"><Cpu size={16} /> CPU <span class="val">{on ? dom.cpu_pct.toFixed(1) : '—'}<small>%</small></span></div>
+          <div class="head"><Cpu size={16} /> {t('vm.cpu')} <span class="val">{on ? dom.cpu_pct.toFixed(1) : '—'}<small>%</small></span></div>
           <Sparkline values={hist.cpu} color="var(--accent)" height={90} />
-          <div class="sub">{dom.vcpus} vCPU</div>
+          <div class="sub">{t('vm.vcpu', { n: dom.vcpus })}</div>
         </div>
         <div class="card stat">
-          <div class="head"><MemoryStick size={16} /> Memória
+          <div class="head"><MemoryStick size={16} /> {t('vm.memory')}
             <span class="val">{on ? fmtMem(memUsed) : '—'}</span></div>
           <Sparkline values={hist.mem} color="var(--accent-2)" height={90} />
-          <div class="sub">{fmtMem(dom.max_mem_kib)} alocada{dom.used_mem_kib == null && on ? ' · uso real requer balloon driver' : ''}</div>
+          <div class="sub">{t('vm.allocated', { v: fmtMem(dom.max_mem_kib) })}{dom.used_mem_kib == null && on ? t('vm.balloonHint') : ''}</div>
         </div>
       </div>
 
       <GuestCard {connId} {dom} />
 
       <div class="card info">
-        <h3>Detalhes</h3>
+        <h3>{t('vm.details')}</h3>
         <dl>
           <dt>UUID</dt><dd class="mono">{dom.uuid}</dd>
           <dt>vCPUs</dt><dd>{dom.vcpus}</dd>
-          <dt>Memória máxima</dt><dd>{fmtMem(dom.max_mem_kib)}</dd>
-          <dt>Persistente</dt><dd>{dom.persistent ? 'Sim' : 'Não (transiente)'}</dd>
-          <dt>Iniciar com o host</dt>
+          <dt>{t('vm.maxMemory')}</dt><dd>{fmtMem(dom.max_mem_kib)}</dd>
+          <dt>{t('vm.persistent')}</dt><dd>{dom.persistent ? t('common.yes') : t('vm.transient')}</dd>
+          <dt>{t('vm.autostart')}</dt>
           <dd><label class="switch"><input type="checkbox" checked={dom.autostart}
             onchange={(e) => act(connId, dom.uuid, e.currentTarget.checked ? 'autostart-on' : 'autostart-off')} /><span></span></label></dd>
         </dl>
@@ -79,7 +80,7 @@
 
       {#if dom.state === 'shutoff'}
         <div class="danger-zone">
-          <button class="btn danger ghost" onclick={undefine}><Trash2 size={15} /> Remover VM</button>
+          <button class="btn danger ghost" onclick={undefine}><Trash2 size={15} /> {t('vm.remove')}</button>
         </div>
       {/if}
     {:else if app.tab === 'console'}

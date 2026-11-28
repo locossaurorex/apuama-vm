@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { addConnection } from './store.svelte.js';
   let { onclose } = $props();
   let kind = $state('ssh');
@@ -29,31 +30,31 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={(e) => e.target === e.currentTarget && onclose()}>
   <form class="dialog" onsubmit={submit}>
-    <h2>Nova conexão</h2>
+    <h2>{t('conn.title')}</h2>
     <div class="seg">
-      {#each [['ssh', 'Remoto (SSH)'], ['local', 'Local'], ['custom', 'URI']] as [k, l]}
+      {#each [['ssh', t('conn.ssh')], ['local', t('conn.local')], ['custom', t('conn.uri')]] as [k, l]}
         <button type="button" class:on={kind === k} onclick={() => (kind = k)}>{l}</button>
       {/each}
     </div>
 
     {#if kind === 'ssh'}
       <div class="row">
-        <label>Usuário<input bind:value={user} placeholder="root" /></label>
-        <label class="grow">Host<input bind:value={host} placeholder="servidor.lan" /></label>
-        <label class="small">Porta<input bind:value={port} placeholder="22" /></label>
+        <label>{t('conn.user')}<input bind:value={user} placeholder="root" /></label>
+        <label class="grow">{t('conn.host')}<input bind:value={host} placeholder="server.lan" /></label>
+        <label class="small">{t('conn.port')}<input bind:value={port} placeholder="22" /></label>
       </div>
-      <p class="hint">Usa sua chave SSH (ssh-agent). Senha interativa ainda não é suportada.</p>
+      <p class="hint">{t('conn.sshHint')}</p>
     {:else if kind === 'custom'}
-      <label>URI libvirt<input bind:value={custom} placeholder="qemu+tls://host/system" /></label>
+      <label>{t('conn.libvirtUri')}<input bind:value={custom} placeholder="qemu+tls://host/system" /></label>
     {/if}
     {#if kind !== 'custom'}
-      <label class="check"><input type="checkbox" bind:checked={session} /> Sessão do usuário (qemu:///session)</label>
+      <label class="check"><input type="checkbox" bind:checked={session} /> {t('conn.session')}</label>
     {/if}
 
     <code class="uri">{uri || '—'}</code>
     <div class="foot">
-      <button type="button" class="btn ghost" onclick={onclose}>Cancelar</button>
-      <button class="btn primary" disabled={!uri || busy}>{busy ? 'Conectando…' : 'Conectar'}</button>
+      <button type="button" class="btn ghost" onclick={onclose}>{t('common.cancel')}</button>
+      <button class="btn primary" disabled={!uri || busy}>{busy ? t('conn.connecting') : t('conn.connect')}</button>
     </div>
   </form>
 </div>

@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { untrack } from 'svelte';
   import { Bot, Copy, Network, HardDrive } from '@lucide/svelte';
   import { guestApi } from './api.js';
@@ -22,7 +23,7 @@
 
   async function copy(s) {
     await navigator.clipboard.writeText(s);
-    toast(`${s} copiado.`, 'ok');
+    toast(t('common.copied', { v: s }), 'ok');
   }
   const pct = (f) => (f.total_bytes ? (f.used_bytes / f.total_bytes) * 100 : 0);
 </script>
@@ -30,24 +31,24 @@
 {#if running && info}
   <div class="card guest">
     <div class="head">
-      <h3><Bot size={16} /> Sistema convidado</h3>
-      <span class="agent" class:on={info.agent}>{info.agent ? 'agente conectado' : 'sem agente'}</span>
+      <h3><Bot size={16} /> {t('guest.title')}</h3>
+      <span class="agent" class:on={info.agent}>{info.agent ? t('guest.agentOn') : t('guest.agentOff')}</span>
     </div>
 
     {#if info.agent}
       <div class="os">
-        <div class="osname">{info.os ?? 'Sistema desconhecido'}</div>
-        <div class="meta">{info.hostname ?? ''}{info.kernel ? ` · kernel ${info.kernel}` : ''}</div>
+        <div class="osname">{info.os ?? t('guest.unknownOs')}</div>
+        <div class="meta">{info.hostname ?? ''}{info.kernel ? ` · ${t('guest.kernel', { v: info.kernel })}` : ''}</div>
       </div>
     {:else}
-      <p class="hint">Instale o <code>qemu-guest-agent</code> no convidado para ver SO, hostname e discos (no Ubuntu: <code>sudo apt install qemu-guest-agent</code> e reinicie a VM).</p>
+      <p class="hint">{t('guest.agentHint')}</p>
     {/if}
 
     {#if info.ips.length}
-      <div class="sect"><Network size={14} /> Endereços {#if info.ip_source === 'dhcp'}<em>via DHCP da rede libvirt</em>{/if}</div>
+      <div class="sect"><Network size={14} /> {t('guest.addresses')} {#if info.ip_source === 'dhcp'}<em>{t('guest.viaDhcp')}</em>{/if}</div>
       <div class="ips">
         {#each info.ips as ip}
-          <button class="ip" onclick={() => copy(ip.addr)} title="Copiar">
+          <button class="ip" onclick={() => copy(ip.addr)} title={t('guest.copy')}>
             <span class="addr">{ip.addr}</span><span class="pfx">/{ip.prefix}</span>
             <span class="if">{ip.iface}</span><Copy size={12} />
           </button>
@@ -56,7 +57,7 @@
     {/if}
 
     {#if info.filesystems.length}
-      <div class="sect"><HardDrive size={14} /> Sistemas de arquivos</div>
+      <div class="sect"><HardDrive size={14} /> {t('guest.filesystems')}</div>
       {#each info.filesystems as f}
         <div class="fs">
           <span class="mnt">{f.mount}</span>

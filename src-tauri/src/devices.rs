@@ -57,7 +57,7 @@ fn disk_with_source(xml: &str, target: &str, path: Option<&str>) -> CmdResult<St
         .descendants()
         .filter(removable)
         .find(|d| target_of(d).and_then(|t| t.attribute("dev")) == Some(target))
-        .ok_or_else(|| format!("unidade {target} não encontrada"))?;
+        .ok_or_else(|| format!("drive {target} not found"))?;
     let mut out = String::from(&xml[disk.range()]);
     if let Some(src) = disk.children().find(|c| c.has_tag_name("source")) {
         let r = src.range();
@@ -66,7 +66,7 @@ fn disk_with_source(xml: &str, target: &str, path: Option<&str>) -> CmdResult<St
     }
     // a file-backed source needs type='file'
     if let Some(p) = path {
-        let open_end = out.find('>').ok_or("XML inesperado")? + 1;
+        let open_end = out.find('>').ok_or("unexpected XML")? + 1;
         out.insert_str(open_end, &format!("\n  <source file='{}'/>", esc(p)));
         if !out.starts_with("<disk type='file'") && !out.starts_with("<disk type=\"file\"") {
             out = out.replacen(&format!("type='{}'", disk.attribute("type").unwrap_or("")), "type='file'", 1);

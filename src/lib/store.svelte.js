@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { t } from './i18n.svelte.js';
 
 const HISTORY = 60;
 const SAVED_KEY = 'apuama.connections';
@@ -36,7 +37,7 @@ export async function addConnection(uri, save = true) {
     await refresh(h.id);
     return true;
   } catch (e) {
-    toast(`Falha ao conectar em ${uri}: ${e}`);
+    toast(t('conn.failed', { uri, err: e }));
     return false;
   }
 }
@@ -101,21 +102,25 @@ export async function act(connId, uuid, action) {
 /** Turn common libvirt errors into actionable messages; keep the original below. */
 export function friendlyError(msg) {
   const rules = [
-    [/Did not find USB device ([0-9a-f]{4}:[0-9a-f]{4})/i,
-      (m) => `O dispositivo USB ${m[1]} configurado nesta VM não está conectado ao host. Conecte-o, ou remova o <hostdev> na aba XML.`],
-    [/Cannot access storage file '([^']+)'/i,
-      (m) => `Arquivo de disco não encontrado ou sem permissão: ${m[1]}`],
-    [/Network '([^']+)' is not active/i,
-      (m) => `A rede virtual "${m[1]}" está parada. Inicie-a com: virsh net-start ${m[1]}`],
-    [/unable to find any master var store for loader: (\S+)/i,
-      (m) => `O firmware UEFI da VM não foi encontrado (${m[1]}). O arquivo foi movido ou apagado? Corrija os caminhos de <loader>/<nvram> na aba XML.`],
-    [/cannot execute binary (\S+): (Permission denied|Permissão negada)/i,
-      (m) => `A libvirt tentou executar ${m[1]} e foi bloqueada (AppArmor). Ela deve usar o QEMU do sistema em /usr/bin; veja o PATH do serviço libvirtd.`],
-    [/domain is not running/i, () => 'A VM não está em execução.'],
+    [/Did not find USB device ([0-9a-f]{4}:[0-9a-f]{4})/i, 'err.usb'],
+    [/Cannot access storage file '([^']+)'/i, 'err.storage'],
+    [/Network '([^']+)' is not active/i, 'err.network'],
+    [/unable to find any master var store for loader: (\S+)/i, 'err.firmware'],
+    [/cannot execute binary (\S+): (Permission denied|Permissão negada)/i, 'err.apparmor'],
+    [/domain is not running/i, 'err.notRunning'],
+    // Apuama's own backend errors are English; translate the common ones
+    [/^invalid name/i, 'err.badName'],
+    [/already exists$/i, 'err.exists'],
+    [/^shrinking a disk/i, 'err.shrink'],
+    [/^this VM has no VNC or SPICE/i, 'err.noDisplay'],
+    [/does not listen on a TCP port/i, 'err.noTcpRemote'],
   ];
-  for (const [re, fmt] of rules) {
+  for (const [re, key] of rules) {
     const m = msg.match(re);
-    if (m) return `${fmt(m)}\n\n${msg}`;
+    if (m) {
+      const nice = t(key, { v: m[1] ?? '' });
+      return nice === msg ? msg : `${nice}\n\n${msg}`;
+    }
   }
   return msg;
 }
@@ -138,7 +143,4 @@ export const fmtMem = (kib) => {
   return g >= 1 ? `${g.toFixed(g >= 10 ? 0 : 1)} GiB` : `${Math.round(kib / 1024)} MiB`;
 };
 
-export const STATE_LABEL = {
-  running: 'Em execução', paused: 'Pausada', shutoff: 'Desligada',
-  'shutting-down': 'Desligando', crashed: 'Travou', suspended: 'Suspensa', unknown: 'Desconhecido',
-};
+export const stateLabel = (s) => t(`state.${s}`);

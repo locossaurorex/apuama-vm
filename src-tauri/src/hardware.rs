@@ -99,7 +99,7 @@ fn parse_hw(xml: &str) -> CmdResult<(u32, u64, String, String, Option<String>, b
     let boot_menu = os.and_then(|o| child(&o, "bootmenu")).map(|b| b.attribute("enable") == Some("yes")).unwrap_or(false);
     let cpu_mode = child(&root, "cpu").and_then(|c| c.attribute("mode")).map(String::from);
 
-    let devices = child(&root, "devices").ok_or("XML sem <devices>")?;
+    let devices = child(&root, "devices").ok_or("XML without <devices>")?;
     let disks = devices
         .children()
         .filter(|n| n.has_tag_name("disk"))
@@ -238,7 +238,7 @@ pub fn apply_boot_order(root: &mut Element, order: &[String], menu: bool) -> Cmd
             os.children.push(XMLNode::Element(elem("bootmenu", &[("enable", "yes"), ("timeout", "3000")], None)));
         }
     }
-    let devices = root.get_mut_child("devices").ok_or("XML sem <devices>")?;
+    let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
     for dev in devices.children.iter_mut() {
         let XMLNode::Element(d) = dev else { continue };
         if d.name != "disk" && d.name != "interface" {
@@ -268,7 +268,7 @@ pub async fn set_resources(state: State<'_, AppState>, conn_id: String, uuid: St
     let c = state.conn(&conn_id)?;
     tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
         if res.vcpus == 0 || res.memory_mib < 128 {
-            return Err("valores inválidos".into());
+            return Err("invalid values".into());
         }
         let d = lookup(&c, &uuid)?;
         let mut root = load_tree(&d)?;
@@ -312,7 +312,7 @@ fn next_target(xml: &str, prefix: &str) -> CmdResult<String> {
     (b'a'..=b'z')
         .map(|ch| format!("{prefix}{}", ch as char))
         .find(|t| !used.contains(t))
-        .ok_or_else(|| "sem nomes de dispositivo livres".into())
+        .ok_or_else(|| "no free device names".into())
 }
 
 #[derive(Deserialize)]
@@ -360,7 +360,7 @@ pub async fn remove_disk(state: State<'_, AppState>, conn_id: String, uuid: Stri
         let d = lookup(&c, &uuid)?;
         let xml = d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?;
         let (.., disks, _) = parse_hw(&xml)?;
-        let dk = disks.iter().find(|x| x.target == target).ok_or("disco não encontrado")?;
+        let dk = disks.iter().find(|x| x.target == target).ok_or("disk not found")?;
         let mut dev = format!("<disk type='file' device='{}'>", esc(&dk.device));
         if let Some(s) = &dk.source {
             dev += &format!("<source file='{}'/>", esc(s));
@@ -371,7 +371,7 @@ pub async fn remove_disk(state: State<'_, AppState>, conn_id: String, uuid: Stri
             if let Some(src) = &dk.source {
                 StorageVol::lookup_by_path(&c, src)
                     .and_then(|v| v.delete(0))
-                    .map_err(|err| format!("disco removido da VM, mas o arquivo não foi apagado: {err}"))?;
+                    .map_err(|err| format!("disk detached, but the file was not deleted: {err}"))?;
             }
         }
         Ok(())
@@ -388,16 +388,16 @@ pub async fn resize_disk(state: State<'_, AppState>, conn_id: String, uuid: Stri
         let bytes = size_gib * (1 << 30);
         let cur = d.get_block_info(&target, 0).map_err(e)?.capacity;
         if bytes < cur {
-            return Err("reduzir disco não é suportado (risco de perda de dados)".into());
+            return Err("shrinking a disk is not supported (risk of data loss)".into());
         }
         if d.is_active().unwrap_or(false) {
             d.block_resize(&target, bytes, sys::VIR_DOMAIN_BLOCK_RESIZE_BYTES).map(|_| ()).map_err(e)
         } else {
             let xml = d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?;
             let (.., disks, _) = parse_hw(&xml)?;
-            let src = disks.iter().find(|x| x.target == target).and_then(|x| x.source.clone()).ok_or("disco sem arquivo")?;
+            let src = disks.iter().find(|x| x.target == target).and_then(|x| x.source.clone()).ok_or("disk has no file")?;
             StorageVol::lookup_by_path(&c, &src)
-                .map_err(|err| format!("o arquivo não pertence a um storage pool: {err}"))?
+                .map_err(|err| format!("the file does not belong to a storage pool: {err}"))?
                 .resize(bytes, 0)
                 .map(|_| ())
                 .map_err(e)
@@ -434,7 +434,7 @@ fn nic_xml(xml: &str, mac: &str) -> CmdResult<(String, String)> {
     let n = doc
         .descendants()
         .find(|n| n.has_tag_name("interface") && child(n, "mac").and_then(|m| m.attribute("address")) == Some(mac))
-        .ok_or("placa de rede não encontrada")?;
+        .ok_or("network card not found")?;
     Ok((xml[n.range()].to_string(), n.attribute("type").unwrap_or("network").to_string()))
 }
 

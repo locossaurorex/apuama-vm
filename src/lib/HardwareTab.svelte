@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { ask, confirmAsk } from './dialog.svelte.js';
   import PassthroughCard from './PassthroughCard.svelte';
   import { untrack } from 'svelte';
@@ -30,8 +31,8 @@
       memMib = hw.memory_mib;
       bootMenu = hw.boot_menu;
       const items = [
-        ...hw.disks.map((d) => ({ key: `disk:${d.target}`, kind: d.device, label: d.device === 'cdrom' ? 'CD/DVD' : d.device === 'floppy' ? 'Disquete' : 'Disco', sub: `${d.target} · ${d.source ? d.source.split('/').pop() : 'vazio'}`, order: d.boot_order })),
-        ...hw.nics.map((n) => ({ key: `nic:${n.mac}`, kind: 'nic', label: 'Rede (PXE)', sub: `${n.source ?? n.kind} · ${n.mac}`, order: n.boot_order })),
+        ...hw.disks.map((d) => ({ key: `disk:${d.target}`, kind: d.device, label: d.device === 'cdrom' ? 'media.cdrom' : d.device === 'floppy' ? 'media.floppy' : 'hw.disk', sub: `${d.target} · ${d.source ? d.source.split('/').pop() : t('hw.empty')}`, order: d.boot_order })),
+        ...hw.nics.map((n) => ({ key: `nic:${n.mac}`, kind: 'nic', label: 'hw.nicPxe', sub: `${n.source ?? n.kind} · ${n.mac}`, order: n.boot_order })),
       ];
       boot = [
         ...items.filter((i) => i.order).sort((a, b) => a.order - b.order).map((i) => ({ ...i, on: true })),
@@ -61,9 +62,9 @@
     }
   }
 
-  const nextBoot = () => (running ? ' Vale no próximo boot da VM.' : '');
-  const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib }), `CPU/memória salvas.${nextBoot()}`);
-  const saveBoot = () => run(() => hwApi.setBootOrder(connId, uuid, boot.filter((b) => b.on).map((b) => b.key), bootMenu), `Ordem de boot salva.${nextBoot()}`);
+  const nextBoot = () => (running ? t('hw.nextBootSuffix') : '');
+  const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib }), t('hw.savedRes') + nextBoot());
+  const saveBoot = () => run(() => hwApi.setBootOrder(connId, uuid, boot.filter((b) => b.on).map((b) => b.key), bootMenu), t('hw.savedBoot') + nextBoot());
 
   function move(i, delta) {
     const j = i + delta;
@@ -78,22 +79,22 @@
     const pool = opts?.pools.filter((p) => p.active).sort((a, b) => b.available_bytes - a.available_bytes)[0]?.name ?? 'default';
     newDisk = { size_gib: 20, pool, bus: 'virtio' };
   }
-  const addDisk = () => run(async () => { const t = await hwApi.addDisk(connId, uuid, newDisk); newDisk = null; return t; }, 'Disco adicionado.');
+  const addDisk = () => run(async () => { const tg = await hwApi.addDisk(connId, uuid, newDisk); newDisk = null; return tg; }, t('hw.diskAdded'));
   async function resize(d) {
     const cur = Math.ceil(d.capacity_bytes / 2 ** 30);
-    const r = await ask({ title: `Expandir ${d.target}`, message: `Tamanho atual: ${cur} GiB. Só é possível aumentar; depois expanda a partição dentro do convidado.`,
-      input: { label: 'Novo tamanho (GiB)', value: String(cur + 10), type: 'number', min: cur + 1 }, confirmLabel: 'Expandir' });
+    const r = await ask({ title: t('hw.expandTitle', { t: d.target }), message: t('hw.expandMsg', { n: cur }),
+      input: { label: t('hw.newSize'), value: String(cur + 10), type: 'number', min: cur + 1 }, confirmLabel: t('hw.expand') });
     const n = parseInt(r?.value ?? '', 10);
     if (!n || n <= cur) return;
     run(() => hwApi.resizeDisk(connId, uuid, d.target, n),
-      `Disco ${d.target} expandido para ${n} GiB. Expanda também a partição dentro do convidado.`);
+      t('hw.expanded', { t: d.target, n }));
   }
   async function removeDisk(d) {
-    const r = await ask({ title: `Remover o disco ${d.target}?`, message: d.source ?? '', danger: true, confirmLabel: 'Remover',
-      checkbox: d.source ? { label: 'Apagar também o arquivo do disco (permanente)' } : undefined });
+    const r = await ask({ title: t('hw.removeDiskTitle', { t: d.target }), message: d.source ?? '', danger: true, confirmLabel: t('common.remove'),
+      checkbox: d.source ? { label: t('hw.deleteFile') } : undefined });
     if (!r) return;
     const del = r.checked;
-    run(() => hwApi.removeDisk(connId, uuid, d.target, !!del), del ? 'Disco removido e arquivo apagado.' : 'Disco removido (arquivo mantido).');
+    run(() => hwApi.removeDisk(connId, uuid, d.target, !!del), del ? t('hw.diskRemovedDeleted') : t('hw.diskRemovedKept'));
   }
 
   // nics
@@ -101,12 +102,12 @@
   function startAddNic() {
     newNic = { network: opts?.networks.find((n) => n.active)?.name ?? 'default', model: 'virtio' };
   }
-  const addNic = () => run(async () => { await hwApi.addNic(connId, uuid, newNic); newNic = null; }, 'Placa de rede adicionada.');
+  const addNic = () => run(async () => { await hwApi.addNic(connId, uuid, newNic); newNic = null; }, t('hw.nicAdded'));
   async function removeNic(n) {
-    if (await confirmAsk(`Remover a placa de rede?`, `${n.model ?? ''} ${n.mac} (${n.source ?? n.kind})`, { danger: true, confirmLabel: 'Remover' }))
-      run(() => hwApi.removeNic(connId, uuid, n.mac), 'Placa de rede removida.');
+    if (await confirmAsk(t('hw.removeNicTitle'), `${n.model ?? ''} ${n.mac} (${n.source ?? n.kind})`, { danger: true, confirmLabel: t('common.remove') }))
+      run(() => hwApi.removeNic(connId, uuid, n.mac), t('hw.nicRemoved'));
   }
-  const toggleLink = (n) => run(() => hwApi.setNicLink(connId, uuid, n.mac, !n.link_up), n.link_up ? 'Cabo desconectado.' : 'Cabo conectado.');
+  const toggleLink = (n) => run(() => hwApi.setNicLink(connId, uuid, n.mac, !n.link_up), n.link_up ? t('hw.cableOff') + '.' : t('hw.cableOn') + '.');
 
   const pct = (d) => (d.capacity_bytes ? Math.min(100, (d.allocation_bytes / d.capacity_bytes) * 100) : 0);
   let maxMem = $derived(hw ? Math.floor(hw.host_memory_mib / 512) * 512 : 16384);
@@ -115,11 +116,11 @@
 {#if hw}
   <div class="hw">
     {#if hw.pending_restart}
-      <div class="notice"><Info size={15} /> Há alterações salvas que só valem depois de desligar e ligar a VM.</div>
+      <div class="notice"><Info size={15} /> {t('hw.pending')}</div>
     {/if}
 
     <section class="card">
-      <header><h3><Cpu size={16} /> Processador e memória</h3>
+      <header><h3><Cpu size={16} /> {t('hw.cpuMem')}</h3>
         <div class="chips">
           <span class="chip">{hw.firmware === 'efi' ? 'UEFI' : 'BIOS'}</span>
           <span class="chip">{hw.machine}</span>
@@ -128,26 +129,26 @@
       </header>
       <div class="grid2">
         <div class="res">
-          <div class="rhead"><Cpu size={15} /> vCPUs <b>{vcpus}</b></div>
+          <div class="rhead"><Cpu size={15} /> {t('hw.vcpus')} <b>{vcpus}</b></div>
           <input type="range" min="1" max={hw.host_cpus} bind:value={vcpus} />
-          <small>Host: {hw.host_cpus} CPUs lógicas</small>
+          <small>{t('hw.hostCpus', { n: hw.host_cpus })}</small>
         </div>
         <div class="res">
-          <div class="rhead"><MemoryStick size={15} /> Memória <b>{fmtMem(memMib * 1024)}</b></div>
+          <div class="rhead"><MemoryStick size={15} /> {t('vm.memory')} <b>{fmtMem(memMib * 1024)}</b></div>
           <input type="range" min="512" max={maxMem} step="256" bind:value={memMib} />
-          <small>Host: {fmtMem(hw.host_memory_mib * 1024)}</small>
+          <small>{t('hw.hostMem', { v: fmtMem(hw.host_memory_mib * 1024) })}</small>
         </div>
       </div>
       <footer>
-        {#if running && resDirty}<span class="warn">Vale no próximo boot</span>{/if}
-        <button class="btn ghost sm" disabled={!resDirty || busy} onclick={() => { vcpus = hw.vcpus; memMib = hw.memory_mib; }}><RotateCcw size={14} /> Desfazer</button>
-        <button class="btn primary sm" disabled={!resDirty || busy} onclick={saveRes}><Save size={14} /> Salvar</button>
+        {#if running && resDirty}<span class="warn">{t('hw.nextBoot')}</span>{/if}
+        <button class="btn ghost sm" disabled={!resDirty || busy} onclick={() => { vcpus = hw.vcpus; memMib = hw.memory_mib; }}><RotateCcw size={14} /> {t('common.undo')}</button>
+        <button class="btn primary sm" disabled={!resDirty || busy} onclick={saveRes}><Save size={14} /> {t('common.save')}</button>
       </footer>
     </section>
 
     <section class="card">
-      <header><h3><ListOrdered size={16} /> Ordem de boot</h3>
-        <label class="mini"><input type="checkbox" bind:checked={bootMenu} onchange={() => (bootDirty = true)} /> Menu de boot</label>
+      <header><h3><ListOrdered size={16} /> {t('hw.bootOrder')}</h3>
+        <label class="mini"><input type="checkbox" bind:checked={bootMenu} onchange={() => (bootDirty = true)} /> {t('hw.bootMenu')}</label>
       </header>
       <ol class="boot">
         {#each boot as b, i (b.key)}
@@ -155,21 +156,21 @@
             <input type="checkbox" bind:checked={b.on} onchange={() => (bootDirty = true)} />
             <span class="idx">{b.on ? boot.slice(0, i + 1).filter((x) => x.on).length : '–'}</span>
             <span class="ic">{#if b.kind === 'cdrom'}<Disc size={15} />{:else if b.kind === 'nic'}<Network size={15} />{:else}<HardDrive size={15} />{/if}</span>
-            <div class="bl"><b>{b.label}</b><span>{b.sub}</span></div>
-            <button class="icon" disabled={i === 0} onclick={() => move(i, -1)} title="Subir"><ChevronUp size={16} /></button>
-            <button class="icon" disabled={i === boot.length - 1} onclick={() => move(i, 1)} title="Descer"><ChevronDown size={16} /></button>
+            <div class="bl"><b>{t(b.label)}</b><span>{b.sub}</span></div>
+            <button class="icon" disabled={i === 0} onclick={() => move(i, -1)} title={t('hw.up')}><ChevronUp size={16} /></button>
+            <button class="icon" disabled={i === boot.length - 1} onclick={() => move(i, 1)} title={t('hw.down')}><ChevronDown size={16} /></button>
           </li>
         {/each}
       </ol>
       <footer>
-        <button class="btn ghost sm" disabled={!bootDirty || busy} onclick={load}><RotateCcw size={14} /> Desfazer</button>
-        <button class="btn primary sm" disabled={!bootDirty || busy} onclick={saveBoot}><Save size={14} /> Salvar</button>
+        <button class="btn ghost sm" disabled={!bootDirty || busy} onclick={load}><RotateCcw size={14} /> {t('common.undo')}</button>
+        <button class="btn primary sm" disabled={!bootDirty || busy} onclick={saveBoot}><Save size={14} /> {t('common.save')}</button>
       </footer>
     </section>
 
     <section class="card">
-      <header><h3><HardDrive size={16} /> Discos</h3>
-        <button class="btn sm" disabled={busy || !!newDisk} onclick={startAddDisk}><Plus size={14} /> Adicionar disco</button>
+      <header><h3><HardDrive size={16} /> {t('hw.disks')}</h3>
+        <button class="btn sm" disabled={busy || !!newDisk} onclick={startAddDisk}><Plus size={14} /> {t('hw.addDisk')}</button>
       </header>
       {#each hw.disks.filter((d) => d.device === 'disk') as d (d.target)}
         <div class="row">
@@ -178,33 +179,33 @@
             <div class="file" title={d.source}>{d.source?.split('/').pop() ?? '—'}</div>
             {#if d.capacity_bytes}
               <div class="bar"><i style="width:{pct(d)}%"></i></div>
-              <small>{fmtMem(d.allocation_bytes / 1024)} usados no host · {fmtMem(d.capacity_bytes / 1024)} de capacidade</small>
+              <small>{t('hw.usedHost', { a: fmtMem(d.allocation_bytes / 1024), c: fmtMem(d.capacity_bytes / 1024) })}</small>
             {/if}
           </div>
-          <button class="btn ghost sm" disabled={busy || !d.capacity_bytes} onclick={() => resize(d)}><Expand size={14} /> Expandir</button>
-          <button class="btn ghost sm danger" disabled={busy} onclick={() => removeDisk(d)} title="Remover"><Trash2 size={14} /></button>
+          <button class="btn ghost sm" disabled={busy || !d.capacity_bytes} onclick={() => resize(d)}><Expand size={14} /> {t('hw.expand')}</button>
+          <button class="btn ghost sm danger" disabled={busy} onclick={() => removeDisk(d)} title={t('common.remove')}><Trash2 size={14} /></button>
         </div>
       {/each}
       {#if newDisk}
         <div class="form">
-          <label>Tamanho (GiB)<input type="number" min="1" bind:value={newDisk.size_gib} /></label>
-          <label>Pool<select bind:value={newDisk.pool}>
-            {#each opts?.pools ?? [] as p}<option value={p.name} disabled={!p.active}>{p.name} — {fmtMem(p.available_bytes / 1024)} livres</option>{/each}
+          <label>{t('hw.size')}<input type="number" min="1" bind:value={newDisk.size_gib} /></label>
+          <label>{t('hw.pool')}<select bind:value={newDisk.pool}>
+            {#each opts?.pools ?? [] as p}<option value={p.name} disabled={!p.active}>{p.name} — {t('hw.free', { v: fmtMem(p.available_bytes / 1024) })}</option>{/each}
           </select></label>
-          <label>Barramento<select bind:value={newDisk.bus}>
-            <option value="virtio">VirtIO (rápido)</option><option value="sata">SATA (compatível)</option><option value="scsi">SCSI</option>
+          <label>{t('hw.bus')}<select bind:value={newDisk.bus}>
+            <option value="virtio">{t('hw.busVirtio')}</option><option value="sata">{t('hw.busSata')}</option><option value="scsi">{t('hw.busScsi')}</option>
           </select></label>
           <div class="fbtn">
-            <button class="btn ghost sm" onclick={() => (newDisk = null)}>Cancelar</button>
-            <button class="btn primary sm" disabled={busy || !newDisk.size_gib} onclick={addDisk}>Criar e anexar</button>
+            <button class="btn ghost sm" onclick={() => (newDisk = null)}>{t('common.cancel')}</button>
+            <button class="btn primary sm" disabled={busy || !newDisk.size_gib} onclick={addDisk}>{t('hw.createAttach')}</button>
           </div>
         </div>
       {/if}
     </section>
 
     <section class="card">
-      <header><h3><Network size={16} /> Rede</h3>
-        <button class="btn sm" disabled={busy || !!newNic} onclick={startAddNic}><Plus size={14} /> Adicionar placa</button>
+      <header><h3><Network size={16} /> {t('hw.network')}</h3>
+        <button class="btn sm" disabled={busy || !!newNic} onclick={startAddNic}><Plus size={14} /> {t('hw.addNic')}</button>
       </header>
       {#each hw.nics as n (n.mac)}
         <div class="row">
@@ -213,26 +214,26 @@
             <div class="file">{n.source ?? '—'}</div>
             <small class="mono">{n.mac}</small>
           </div>
-          <label class="tg" title={n.link_up ? 'Cabo conectado' : 'Cabo desconectado'}>
+          <label class="tg" title={n.link_up ? t('hw.cableOn') : t('hw.cableOff')}>
             <input type="checkbox" checked={n.link_up} disabled={busy} onchange={() => toggleLink(n)} /><span class="sw"></span>
-            <span class="tl">{n.link_up ? 'Conectado' : 'Desconectado'}</span>
+            <span class="tl">{n.link_up ? t('hw.linkUp') : t('hw.linkDown')}</span>
           </label>
-          <button class="btn ghost sm danger" disabled={busy} onclick={() => removeNic(n)} title="Remover"><Trash2 size={14} /></button>
+          <button class="btn ghost sm danger" disabled={busy} onclick={() => removeNic(n)} title={t('common.remove')}><Trash2 size={14} /></button>
         </div>
       {:else}
-        <p class="empty">Sem placas de rede.</p>
+        <p class="empty">{t('hw.noNics')}</p>
       {/each}
       {#if newNic}
         <div class="form">
-          <label>Rede<select bind:value={newNic.network}>
-            {#each opts?.networks ?? [] as nw}<option value={nw.name} disabled={!nw.active}>{nw.name}{nw.active ? '' : ' (parada)'}</option>{/each}
+          <label>{t('hw.net')}<select bind:value={newNic.network}>
+            {#each opts?.networks ?? [] as nw}<option value={nw.name} disabled={!nw.active}>{nw.name}{nw.active ? '' : t('hw.stopped')}</option>{/each}
           </select></label>
-          <label>Modelo<select bind:value={newNic.model}>
-            <option value="virtio">VirtIO (rápido)</option><option value="e1000e">Intel e1000e (compatível)</option><option value="rtl8139">Realtek 8139 (legado)</option>
+          <label>{t('hw.model')}<select bind:value={newNic.model}>
+            <option value="virtio">{t('hw.nicVirtio')}</option><option value="e1000e">{t('hw.nicE1000')}</option><option value="rtl8139">{t('hw.nicRtl')}</option>
           </select></label>
           <div class="fbtn">
-            <button class="btn ghost sm" onclick={() => (newNic = null)}>Cancelar</button>
-            <button class="btn primary sm" disabled={busy} onclick={addNic}>Adicionar</button>
+            <button class="btn ghost sm" onclick={() => (newNic = null)}>{t('common.cancel')}</button>
+            <button class="btn primary sm" disabled={busy} onclick={addNic}>{t('common.add')}</button>
           </div>
         </div>
       {/if}

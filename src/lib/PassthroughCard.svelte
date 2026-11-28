@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { untrack } from 'svelte';
   import { Usb, CircuitBoard, Plus, Trash2, TriangleAlert, X, Search } from '@lucide/svelte';
   import { ptApi } from './api.js';
@@ -26,19 +27,19 @@
   function label(a) {
     if (a.kind === 'usb') {
       const d = host?.usb.find((u) => usbId(u) === a.id);
-      return d ? `${d.vendor} ${d.product}` : 'Dispositivo USB (não conectado agora)';
+      return d ? `${d.vendor} ${d.product}` : t('pt.notPlugged');
     }
     const d = host?.pci.find((p) => p.address === a.id);
-    return d ? `${d.vendor} ${d.product}` : 'Dispositivo PCI';
+    return d ? `${d.vendor} ${d.product}` : t('pt.pciDevice');
   }
 
   let isAttached = (kind, id) => attached.some((a) => a.kind === kind && a.id === id);
   let filtered = $derived.by(() => {
     if (!host || !picker) return [];
-    const t = q.toLowerCase();
+    const term = q.toLowerCase();
     // hubs only fan out ports; passing one through is never what the user wants
     const list = picker === 'usb' ? host.usb.filter((u) => !/\bhub\b/i.test(u.product)) : host.pci;
-    return list.filter((d) => `${d.vendor} ${d.product} ${d.address ?? ''} ${d.kind ?? ''}`.toLowerCase().includes(t));
+    return list.filter((d) => `${d.vendor} ${d.product} ${d.address ?? ''} ${d.kind ?? ''}`.toLowerCase().includes(term));
   });
 
   async function add(d) {
@@ -47,16 +48,16 @@
     if (kind === 'pci') {
       const msg = [
         `${d.vendor} ${d.product} (${d.address})`,
-        d.risk ? `\n⚠ ${d.risk}` : '',
-        d.iommu_group != null ? `\nGrupo IOMMU ${d.iommu_group}: todos os dispositivos do mesmo grupo precisam ir juntos para a VM.` : '',
-        '\nO host libera o dispositivo quando a VM ligar e o recebe de volta quando ela desligar. Vale a partir do próximo boot.',
+        d.risk ? `\n⚠ ${t('pt.risk.' + d.risk)}` : '',
+        d.iommu_group != null ? `\n${t('pt.pciGroup', { n: d.iommu_group })}` : '',
+        `\n${t('pt.pciRelease')}`,
       ].join('');
-      if (!(await confirmAsk('Passar dispositivo PCI para a VM?', msg, { danger: !!d.risk, confirmLabel: 'Adicionar' }))) return;
+      if (!(await confirmAsk(t('pt.pciAskTitle'), msg, { danger: !!d.risk, confirmLabel: t('common.add') }))) return;
     }
     busy = true;
     try {
       await ptApi.attach(connId, uuid, kind, id);
-      toast(kind === 'usb' && running ? 'Dispositivo USB conectado à VM.' : 'Dispositivo adicionado à configuração.', 'ok');
+      toast(kind === 'usb' && running ? t('pt.usbAttached') : t('pt.added'), 'ok');
       picker = null;
       await load();
     } catch (e) {
@@ -67,11 +68,11 @@
   }
 
   async function remove(a) {
-    if (!(await confirmAsk('Remover dispositivo da VM?', label(a), { confirmLabel: 'Remover' }))) return;
+    if (!(await confirmAsk(t('pt.removeTitle'), label(a), { confirmLabel: t('common.remove') }))) return;
     busy = true;
     try {
       await ptApi.detach(connId, uuid, a.kind, a.id);
-      toast('Dispositivo removido.', 'ok');
+      toast(t('pt.removed'), 'ok');
       await load();
     } catch (e) {
       toast(friendlyError(String(e)));
@@ -83,7 +84,7 @@
 
 <section class="card">
   <header>
-    <h3><CircuitBoard size={16} /> Dispositivos do host</h3>
+    <h3><CircuitBoard size={16} /> {t('pt.title')}</h3>
     <div class="btns">
       <button class="btn sm" disabled={busy || !host} onclick={() => { picker = 'usb'; q = ''; }}><Usb size={14} /> USB</button>
       <button class="btn sm" disabled={busy || !host} onclick={() => { picker = 'pci'; q = ''; }}><Plus size={14} /> PCI</button>
@@ -95,13 +96,13 @@
       <span class="ic">{#if a.kind === 'usb'}<Usb size={16} />{:else}<CircuitBoard size={16} />{/if}</span>
       <div class="fill">
         <div class="name">{label(a)}</div>
-        <small class="mono">{a.kind.toUpperCase()} {a.id}{a.optional ? ' · opcional (a VM liga mesmo sem ele)' : ''}</small>
+        <small class="mono">{a.kind.toUpperCase()} {a.id}{a.optional ? t('pt.optional') : ''}</small>
       </div>
-      {#if running}<span class="pill" class:on={a.live}>{a.live ? 'conectado' : 'próximo boot'}</span>{/if}
-      <button class="btn ghost sm danger" disabled={busy} onclick={() => remove(a)} title="Remover"><Trash2 size={14} /></button>
+      {#if running}<span class="pill" class:on={a.live}>{a.live ? t('pt.live') : t('pt.nextBoot')}</span>{/if}
+      <button class="btn ghost sm danger" disabled={busy} onclick={() => remove(a)} title={t('common.remove')}><Trash2 size={14} /></button>
     </div>
   {:else}
-    <p class="empty">Nenhum dispositivo do host repassado. Use USB para pendrives, controles e afins; PCI para placas inteiras (requer IOMMU).</p>
+    <p class="empty">{t('pt.none')}</p>
   {/each}
 </section>
 
@@ -112,34 +113,34 @@
   <div class="backdrop" onclick={(e) => e.target === e.currentTarget && (picker = null)}>
     <div class="pick">
       <div class="phead">
-        <h3>{#if picker === 'usb'}<Usb size={16} /> Dispositivos USB do host{:else}<CircuitBoard size={16} /> Dispositivos PCI do host{/if}</h3>
+        <h3>{#if picker === 'usb'}<Usb size={16} /> {t('pt.usbTitle')}{:else}<CircuitBoard size={16} /> {t('pt.pciTitle')}{/if}</h3>
         <button class="icon" onclick={() => (picker = null)}><X size={16} /></button>
       </div>
-      <div class="search"><Search size={14} /><input bind:value={q} placeholder="Filtrar…" /></div>
+      <div class="search"><Search size={14} /><input bind:value={q} placeholder={t('pt.filter')} /></div>
       {#if picker === 'usb'}
-        <p class="hint">{running ? 'O dispositivo sai do host e aparece na VM na hora.' : 'O dispositivo será conectado quando a VM ligar.'}</p>
+        <p class="hint">{running ? t('pt.usbLive') : t('pt.usbOff')}</p>
       {/if}
       <div class="list">
         {#each filtered as d}
           {@const id = picker === 'usb' ? usbId(d) : d.address}
           <button class="dev" class:risk={d.risk} disabled={busy || isAttached(picker, id)} onclick={() => add(d)}>
             <div class="fill">
-              <div class="name">{d.product || 'Dispositivo sem nome'}</div>
+              <div class="name">{d.product || t('pt.unnamed')}</div>
               <small>{d.vendor}</small>
-              {#if d.risk}<small class="warn"><TriangleAlert size={12} /> {d.risk}</small>{/if}
+              {#if d.risk}<small class="warn"><TriangleAlert size={12} /> {t('pt.risk.' + d.risk)}</small>{/if}
             </div>
             <div class="meta">
               {#if picker === 'usb'}
-                <span class="mono">{id}</span><span>barramento {d.bus} · {d.device}</span>
+                <span class="mono">{id}</span><span>{t('pt.busDev', { b: d.bus, d: d.device })}</span>
               {:else}
-                <span class="mono">{d.address}</span><span>{d.kind}{d.iommu_group != null ? ` · grupo ${d.iommu_group}` : ''}</span>
-                {#if d.driver}<span>driver: {d.driver}</span>{/if}
+                <span class="mono">{d.address}</span><span>{t('pt.kind.' + d.kind)}{d.iommu_group != null ? t('pt.group', { n: d.iommu_group }) : ''}</span>
+                {#if d.driver}<span>{t('pt.driver', { v: d.driver })}</span>{/if}
               {/if}
             </div>
-            {#if isAttached(picker, id)}<span class="pill on">na VM</span>{/if}
+            {#if isAttached(picker, id)}<span class="pill on">{t('pt.inVm')}</span>{/if}
           </button>
         {:else}
-          <p class="empty">Nada encontrado.</p>
+          <p class="empty">{t('pt.nothing')}</p>
         {/each}
       </div>
     </div>

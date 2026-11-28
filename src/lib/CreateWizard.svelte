@@ -1,9 +1,11 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { Disc, HardDrive, FolderOpen, Cpu, MemoryStick, Check, ChevronLeft, ChevronRight, ShieldCheck, Sparkles } from '@lucide/svelte';
   import { createApi } from './api.js';
   import { app, refresh, toast, friendlyError, fmtMem } from './store.svelte.js';
   import { OS_PROFILES, detectOs, suggestName } from './osProfiles.js';
+  const osLabel = (p) => (p.labelKey ? t(p.labelKey) : p.label);
 
   let { connId, onclose } = $props();
 
@@ -30,7 +32,7 @@
   let tpm = $state(false);
   let start = $state(true);
 
-  const steps = ['Origem', 'Recursos', 'Finalizar'];
+  const steps = ['wiz.stepSource', 'wiz.stepResources', 'wiz.stepFinish'];
   let taken = $derived(new Set((app.domains[connId] ?? []).map((d) => d.name)));
   let poolInfo = $derived(opts?.pools.find((p) => p.name === pool));
   let maxMem = $derived(opts ? Math.max(1024, Math.floor((opts.host_memory_mib * 0.9) / 512) * 512) : 16384);
@@ -41,7 +43,7 @@
       // pick the active pool with the most free space
       pool = o.pools.filter((p) => p.active).sort((a, b) => b.available_bytes - a.available_bytes)[0]?.name ?? '';
       network = o.networks.find((n) => n.name === 'default' && n.active)?.name ?? o.networks.find((n) => n.active)?.name ?? '';
-      if (!o.emulator) toast('Nenhum QEMU x86_64 utilizável foi encontrado neste host.');
+      if (!o.emulator) toast(t('wiz.noQemu'));
     }).catch((e) => toast(e));
   });
 
@@ -66,8 +68,8 @@
     const sel = await openDialog({
       multiple: false,
       filters: source === 'iso'
-        ? [{ name: 'Imagem ISO', extensions: ['iso'] }]
-        : [{ name: 'Disco', extensions: ['qcow2', 'img', 'raw', 'vmdk', 'vdi'] }],
+        ? [{ name: t('wiz.isoFilter'), extensions: ['iso'] }]
+        : [{ name: t('wiz.diskFilter'), extensions: ['qcow2', 'img', 'raw', 'vmdk', 'vdi'] }],
     });
     if (sel) { path = sel; onPath(); }
   }
@@ -93,7 +95,7 @@
       await refresh(connId);
       app.selected = { connId, uuid };
       app.tab = start ? 'console' : 'overview';
-      toast(`VM "${name}" criada.`, 'ok');
+      toast(t('wiz.created', { n: name }), 'ok');
       onclose();
     } catch (e) {
       toast(friendlyError(String(e)));
@@ -110,11 +112,11 @@
 <div class="backdrop" onclick={(e) => e.target === e.currentTarget && !busy && onclose()}>
   <div class="wizard">
     <aside>
-      <div class="title"><Sparkles size={18} /> Nova VM</div>
+      <div class="title"><Sparkles size={18} /> {t('wiz.title')}</div>
       <ol>
         {#each steps as s, i}
           <li class:on={i === step} class:done={i < step}>
-            <span class="dot">{#if i < step}<Check size={12} />{:else}{i + 1}{/if}</span>{s}
+            <span class="dot">{#if i < step}<Check size={12} />{:else}{i + 1}{/if}</span>{t(s)}
           </li>
         {/each}
       </ol>
@@ -123,111 +125,111 @@
 
     <section class="content">
       {#if step === 0}
-        <h2>De onde vem o sistema?</h2>
+        <h2>{t('wiz.whereFrom')}</h2>
         <div class="choices">
           <button class="choice" class:on={source === 'iso'} onclick={() => { source = 'iso'; path = ''; detected = false; }}>
-            <Disc size={22} /><b>Instalar de uma ISO</b><span>Cria um disco novo e inicia pelo instalador</span>
+            <Disc size={22} /><b>{t('wiz.iso')}</b><span>{t('wiz.isoHint')}</span>
           </button>
           <button class="choice" class:on={source === 'disk'} onclick={() => { source = 'disk'; path = ''; detected = false; }}>
-            <HardDrive size={22} /><b>Importar disco existente</b><span>Usa uma imagem qcow2/raw já instalada</span>
+            <HardDrive size={22} /><b>{t('wiz.import')}</b><span>{t('wiz.importHint')}</span>
           </button>
         </div>
 
-        <label class="field">{source === 'iso' ? 'Arquivo ISO' : 'Arquivo de disco'}
+        <label class="field">{source === 'iso' ? t('wiz.isoFile') : t('wiz.diskFile')}
           <div class="pathrow">
-            <input bind:value={path} oninput={onPath} placeholder={source === 'iso' ? '/caminho/para/sistema.iso' : '/caminho/para/disco.qcow2'} />
-            {#if opts?.local}<button class="btn" onclick={browse}><FolderOpen size={15} /> Procurar…</button>{/if}
+            <input bind:value={path} oninput={onPath} placeholder={source === 'iso' ? '/path/to/system.iso' : '/path/to/disk.qcow2'} />
+            {#if opts?.local}<button class="btn" onclick={browse}><FolderOpen size={15} /> {t('wiz.browse')}</button>{/if}
           </div>
-          {#if opts && !opts.local}<small>Conexão remota: informe o caminho do arquivo no servidor.</small>{/if}
+          {#if opts && !opts.local}<small>{t('wiz.remotePath')}</small>{/if}
         </label>
 
         <div class="field">
-          <span class="lbl">Sistema operacional {#if detected}<em class="det">detectado pelo nome do arquivo</em>{/if}</span>
+          <span class="lbl">{t('wiz.os')} {#if detected}<em class="det">{t('wiz.detected')}</em>{/if}</span>
           <div class="osgrid">
             {#each OS_PROFILES as p}
               <button class="os" class:on={profile.id === p.id} onclick={() => applyProfile(p, profile.id === p.id ? match : null)}>
-                <i style="background:{p.color}">{p.label[0]}</i>{p.label}
+                <i style="background:{p.color}">{osLabel(p)[0]}</i>{osLabel(p)}
               </button>
             {/each}
           </div>
         </div>
       {:else if step === 1}
-        <h2>Recursos</h2>
+        <h2>{t('wiz.resources')}</h2>
         <div class="res">
-          <div class="rhead"><Cpu size={16} /> Processadores <b>{vcpus} vCPU</b></div>
+          <div class="rhead"><Cpu size={16} /> {t('wiz.processors')} <b>{vcpus} vCPU</b></div>
           <input type="range" min="1" max={opts?.host_cpus ?? 16} bind:value={vcpus} />
-          <small>O host tem {opts?.host_cpus} CPUs lógicas.</small>
+          <small>{t('wiz.hostCpus', { n: opts?.host_cpus ?? '?' })}</small>
         </div>
         <div class="res">
-          <div class="rhead"><MemoryStick size={16} /> Memória <b>{fmtMem(memMib * 1024)}</b></div>
+          <div class="rhead"><MemoryStick size={16} /> {t('vm.memory')} <b>{fmtMem(memMib * 1024)}</b></div>
           <input type="range" min="512" max={maxMem} step="512" bind:value={memMib} />
-          <small>Recomendado para {profile.label}: {fmtMem(profile.mem * 1024)} · host: {fmtMem((opts?.host_memory_mib ?? 0) * 1024)}</small>
+          <small>{t('wiz.recommended', { os: osLabel(profile), v: fmtMem(profile.mem * 1024), h: fmtMem((opts?.host_memory_mib ?? 0) * 1024) })}</small>
         </div>
         {#if source === 'iso'}
           <div class="res">
-            <div class="rhead"><HardDrive size={16} /> Disco <b>{diskGib} GiB</b></div>
+            <div class="rhead"><HardDrive size={16} /> {t('wiz.disk')} <b>{diskGib} GiB</b></div>
             <input type="range" min="8" max={Math.max(64, Math.min(1024, Math.floor((poolInfo?.available_bytes ?? 0) / 2 ** 30)))} bind:value={diskGib} />
             <div class="row">
-              <label class="field inline">Storage pool
+              <label class="field inline">{t('wiz.storagePool')}
                 <select bind:value={pool}>
                   {#each opts?.pools ?? [] as p}
-                    <option value={p.name} disabled={!p.active}>{p.name} — {fmtMem(p.available_bytes / 1024)} livres{p.active ? '' : ' (inativo)'}</option>
+                    <option value={p.name} disabled={!p.active}>{p.name} — {t('hw.free', { v: fmtMem(p.available_bytes / 1024) })}{p.active ? '' : t('hw.inactive')}</option>
                   {/each}
                 </select>
               </label>
             </div>
             {#if poolInfo && diskGib * 2 ** 30 > poolInfo.available_bytes * 0.9}
-              <small class="err">O pool "{pool}" tem só {fmtMem(poolInfo.available_bytes / 1024)} livres: o disco pode lotar essa partição conforme a VM crescer.</small>
+              <small class="err">{t('wiz.lowSpace', { p: pool, v: fmtMem(poolInfo.available_bytes / 1024) })}</small>
             {:else}
-              <small>qcow2 com alocação sob demanda: ocupa só o que o sistema usar.</small>
+              <small>{t('wiz.thin')}</small>
             {/if}
           </div>
         {/if}
       {:else}
-        <h2>Finalizar</h2>
-        <label class="field">Nome
+        <h2>{t('wiz.finish')}</h2>
+        <label class="field">{t('wiz.name')}
           <input bind:value={name} oninput={() => (nameTouched = true)} />
-          {#if taken.has(name)}<small class="err">Já existe uma VM com esse nome.</small>{/if}
+          {#if taken.has(name)}<small class="err">{t('wiz.nameTaken')}</small>{/if}
         </label>
         <div class="row">
-          <label class="field inline">Rede
+          <label class="field inline">{t('wiz.network')}
             <select bind:value={network}>
-              {#each opts?.networks ?? [] as n}<option value={n.name} disabled={!n.active}>{n.name}{n.active ? '' : ' (parada)'}</option>{/each}
-              <option value="">Sem rede</option>
+              {#each opts?.networks ?? [] as n}<option value={n.name} disabled={!n.active}>{n.name}{n.active ? '' : t('hw.stopped')}</option>{/each}
+              <option value="">{t('wiz.noNetwork')}</option>
             </select>
           </label>
         </div>
         <div class="toggles">
           <label class="tg" class:disabled={!opts?.efi}>
             <input type="checkbox" bind:checked={efi} disabled={!opts?.efi} /><span class="sw"></span>
-            <div><b>UEFI</b><small>Firmware moderno (recomendado). Desligado = BIOS legado.</small></div>
+            <div><b>UEFI</b><small>{t('wiz.uefiHint')}</small></div>
           </label>
           <label class="tg" class:disabled={!opts?.tpm}>
             <input type="checkbox" bind:checked={tpm} disabled={!opts?.tpm} /><span class="sw"></span>
-            <div><b><ShieldCheck size={14} /> TPM 2.0</b><small>Necessário para Windows 11.</small></div>
+            <div><b><ShieldCheck size={14} /> TPM 2.0</b><small>{t('wiz.tpmHint')}</small></div>
           </label>
           <label class="tg">
             <input type="checkbox" bind:checked={start} /><span class="sw"></span>
-            <div><b>Ligar e abrir o console</b><small>Inicia a VM assim que for criada.</small></div>
+            <div><b>{t('wiz.startConsole')}</b><small>{t('wiz.startConsoleHint')}</small></div>
           </label>
         </div>
         <div class="summary">
-          <div><span>Sistema</span>{profile.label}</div>
-          <div><span>CPU / RAM</span>{vcpus} vCPU · {fmtMem(memMib * 1024)}</div>
-          <div><span>Disco</span>{source === 'iso' ? `${diskGib} GiB novo em "${pool}"` : path.split('/').pop()}</div>
-          {#if source === 'iso'}<div><span>Instalador</span>{path.split('/').pop()}</div>{/if}
-          <div><span>Display</span>SPICE · {profile.family === 'linux' || profile.family === 'other' ? 'VirtIO (disco, rede, vídeo)' : 'SATA / e1000e / QXL'}</div>
+          <div><span>{t('wiz.sumSystem')}</span>{osLabel(profile)}</div>
+          <div><span>{t('wiz.sumCpuRam')}</span>{vcpus} vCPU · {fmtMem(memMib * 1024)}</div>
+          <div><span>{t('wiz.sumDisk')}</span>{source === 'iso' ? t('wiz.newDiskIn', { n: diskGib, p: pool }) : path.split('/').pop()}</div>
+          {#if source === 'iso'}<div><span>{t('wiz.sumInstaller')}</span>{path.split('/').pop()}</div>{/if}
+          <div><span>{t('wiz.sumDisplay')}</span>SPICE · {profile.family === 'linux' || profile.family === 'other' ? t('wiz.virtioAll') : 'SATA / e1000e / QXL'}</div>
         </div>
       {/if}
 
       <footer>
         <button class="btn ghost" onclick={() => (step ? step-- : onclose())} disabled={busy}>
-          {#if step}<ChevronLeft size={15} /> Voltar{:else}Cancelar{/if}
+          {#if step}<ChevronLeft size={15} /> {t('common.back')}{:else}{t('common.cancel')}{/if}
         </button>
         {#if step < 2}
-          <button class="btn primary" disabled={!canNext || !opts} onclick={() => step++}>Avançar <ChevronRight size={15} /></button>
+          <button class="btn primary" disabled={!canNext || !opts} onclick={() => step++}>{t('common.next')} <ChevronRight size={15} /></button>
         {:else}
-          <button class="btn primary" disabled={!canNext || busy} onclick={create}>{busy ? 'Criando…' : 'Criar VM'}</button>
+          <button class="btn primary" disabled={!canNext || busy} onclick={create}>{busy ? t('wiz.creating') : t('wiz.create')}</button>
         {/if}
       </footer>
     </section>

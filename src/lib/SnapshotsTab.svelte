@@ -1,4 +1,5 @@
 <script>
+  import { t, intlLocale } from './i18n.svelte.js';
   import { untrack } from 'svelte';
   import { Camera, History, Trash2, Power, Play, Info } from '@lucide/svelte';
   import { snapApi } from './api.js';
@@ -37,48 +38,44 @@
 
   async function create() {
     const r = await ask({
-      title: 'Novo snapshot',
-      message: running
-        ? 'A VM está ligada: o snapshot salva discos e memória, e ao restaurar ela volta exatamente neste ponto. Ela pausa por alguns segundos durante a captura.'
-        : 'A VM está desligada: o snapshot salva o estado dos discos.',
-      input: { label: 'Nome', value: stamp() },
-      confirmLabel: 'Criar snapshot',
+      title: t('snap.newTitle'),
+      message: running ? t('snap.newRunning') : t('snap.newOff'),
+      input: { label: t('snap.name'), value: stamp() },
+      confirmLabel: t('snap.create'),
     });
     if (!r?.value) return;
     const name = r.value.trim().replace(/\s+/g, '-');
-    run('create', () => snapApi.create(connId, uuid, { name, description: null }), `Snapshot "${name}" criado.`);
+    run('create', () => snapApi.create(connId, uuid, { name, description: null }), t('snap.created', { n: name }));
   }
 
   async function revert(s) {
-    const msg = running
-      ? `A VM será desligada à força e voltará ao estado de "${s.name}". Tudo o que aconteceu depois será perdido.`
-      : `Os discos voltarão ao estado de "${s.name}". Tudo o que aconteceu depois será perdido.`;
-    if (await confirmAsk(`Restaurar "${s.name}"?`, msg, { danger: true, confirmLabel: 'Restaurar' }))
-      run(s.name, () => snapApi.revert(connId, uuid, s.name), `Restaurado para "${s.name}".`);
+    const msg = running ? t('snap.revertRunning', { n: s.name }) : t('snap.revertOff', { n: s.name });
+    if (await confirmAsk(t('snap.revertTitle', { n: s.name }), msg, { danger: true, confirmLabel: t('snap.restore') }))
+      run(s.name, () => snapApi.revert(connId, uuid, s.name), t('snap.restored', { n: s.name }));
   }
 
   async function remove(s) {
-    if (await confirmAsk(`Apagar "${s.name}"?`, 'O estado atual da VM não muda; só não será mais possível voltar a este ponto.', { danger: true, confirmLabel: 'Apagar' }))
-      run(s.name, () => snapApi.remove(connId, uuid, s.name), `Snapshot "${s.name}" apagado.`);
+    if (await confirmAsk(t('snap.deleteTitle', { n: s.name }), t('snap.deleteMsg'), { danger: true, confirmLabel: t('snap.delete') }))
+      run(s.name, () => snapApi.remove(connId, uuid, s.name), t('snap.deleted', { n: s.name }));
   }
 
-  const fmt = (t) => new Date(t * 1000).toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' });
-  function ago(t) {
-    const s = Date.now() / 1000 - t;
-    if (s < 60) return 'agora';
-    if (s < 3600) return `há ${Math.floor(s / 60)} min`;
-    if (s < 86400) return `há ${Math.floor(s / 3600)} h`;
-    return `há ${Math.floor(s / 86400)} d`;
+  const fmt = (ts) => new Date(ts * 1000).toLocaleString(intlLocale(), { dateStyle: 'medium', timeStyle: 'short' });
+  function ago(ts) {
+    const s = Date.now() / 1000 - ts;
+    if (s < 60) return t('snap.now');
+    if (s < 3600) return t('snap.min', { n: Math.floor(s / 60) });
+    if (s < 86400) return t('snap.h', { n: Math.floor(s / 3600) });
+    return t('snap.d', { n: Math.floor(s / 86400) });
   }
 </script>
 
 <div class="snaps">
   <div class="top">
     <div>
-      <h3><History size={16} /> Snapshots</h3>
-      <p>Pontos de restauração da VM. Snapshots externos: funcionam também com UEFI.</p>
+      <h3><History size={16} /> {t('snap.title')}</h3>
+      <p>{t('snap.subtitle')}</p>
     </div>
-    <button class="btn primary" disabled={!!busy} onclick={create}><Camera size={16} /> {busy === 'create' ? 'Criando…' : 'Criar snapshot'}</button>
+    <button class="btn primary" disabled={!!busy} onclick={create}><Camera size={16} /> {busy === 'create' ? t('snap.creating') : t('snap.create')}</button>
   </div>
 
   {#if snaps.length}
@@ -88,15 +85,15 @@
           <span class="dot"></span>
           <div class="card item">
             <div class="main">
-              <div class="name">{s.name} {#if s.current}<span class="badge">atual</span>{/if}</div>
+              <div class="name">{s.name} {#if s.current}<span class="badge">{t('snap.current')}</span>{/if}</div>
               <div class="meta">
                 {fmt(s.created)} · {ago(s.created)} ·
-                {#if s.with_memory}<Play size={12} /> ligada (com memória){:else}<Power size={12} /> desligada (só discos){/if}
+                {#if s.with_memory}<Play size={12} /> {t('snap.withMem')}{:else}<Power size={12} /> {t('snap.diskOnly')}{/if}
               </div>
               {#if s.description}<div class="desc">{s.description}</div>{/if}
             </div>
-            <button class="btn sm" disabled={!!busy} onclick={() => revert(s)}><History size={14} /> {busy === s.name ? '…' : 'Restaurar'}</button>
-            <button class="btn ghost sm danger" disabled={!!busy} onclick={() => remove(s)} title="Apagar"><Trash2 size={14} /></button>
+            <button class="btn sm" disabled={!!busy} onclick={() => revert(s)}><History size={14} /> {busy === s.name ? '…' : t('snap.restore')}</button>
+            <button class="btn ghost sm danger" disabled={!!busy} onclick={() => remove(s)} title={t('snap.delete')}><Trash2 size={14} /></button>
           </div>
         </li>
       {/each}
@@ -104,12 +101,12 @@
   {:else}
     <div class="empty card">
       <Camera size={34} />
-      <b>Nenhum snapshot ainda</b>
-      <span>Crie um antes de atualizar o sistema ou testar algo arriscado.</span>
+      <b>{t('snap.empty')}</b>
+      <span>{t('snap.emptyHint')}</span>
     </div>
   {/if}
 
-  <p class="note"><Info size={13} /> Os snapshots ficam como arquivos ao lado do disco da VM e crescem conforme ela muda. Apagar um snapshot mescla os dados de volta, sem perder o estado atual.</p>
+  <p class="note"><Info size={13} /> {t('snap.note')}</p>
 </div>
 
 <style>

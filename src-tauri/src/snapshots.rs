@@ -97,7 +97,7 @@ fn snapshot_xml(d: &Domain, s: &NewSnapshot, running: bool) -> CmdResult<String>
         }
     }
     if first_dir.is_none() {
-        return Err("a VM não tem disco gravável para o snapshot".into());
+        return Err("the VM has no writable disk to snapshot".into());
     }
     let mut x = format!("<domainsnapshot><name>{}</name>", esc(&s.name));
     if let Some(desc) = s.description.as_deref().filter(|d| !d.trim().is_empty()) {
@@ -116,7 +116,7 @@ pub async fn create_snapshot(state: State<'_, AppState>, conn_id: String, uuid: 
     let c = state.conn(&conn_id)?;
     tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
         if snap.name.is_empty() || !snap.name.chars().all(|ch| ch.is_ascii_alphanumeric() || "._-".contains(ch)) {
-            return Err("nome inválido: use letras, números, '.', '_' ou '-'".into());
+            return Err("invalid name: use letters, digits, '.', '_' or '-'".into());
         }
         let d = lookup(&c, &uuid)?;
         let running = d.is_active().unwrap_or(false);

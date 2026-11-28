@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import { i18n } from './lib/i18n.svelte.js';
   import { app, start, selectedDomain } from './lib/store.svelte.js';
   import Sidebar from './lib/Sidebar.svelte';
   import Dashboard from './lib/Dashboard.svelte';
@@ -10,7 +11,7 @@
 
   let showConnect = $state(false);
   let dom = $derived(selectedDomain());
-  onMount(start);
+  onMount(() => { document.documentElement.lang = i18n.locale; start(); });
 </script>
 
 <div class="shell">

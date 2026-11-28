@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { ask } from './dialog.svelte.js';
   import { untrack } from 'svelte';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
@@ -21,7 +22,7 @@
     busy = target;
     try {
       await devApi.changeMedia(connId, uuid, target, path);
-      toast(path ? `Mídia inserida em ${target}.` : `Mídia ejetada de ${target}.`, 'ok');
+      toast(path ? t('media.inserted', { t: target }) : t('media.ejected', { t: target }), 'ok');
       await load();
     } catch (e) {
       toast(friendlyError(String(e)));
@@ -33,9 +34,9 @@
   async function pick(m) {
     let path;
     if (local) {
-      path = await openDialog({ multiple: false, filters: [{ name: 'Imagem', extensions: m.device === 'floppy' ? ['img', 'flp'] : ['iso'] }] });
+      path = await openDialog({ multiple: false, filters: [{ name: t('media.image'), extensions: m.device === 'floppy' ? ['img', 'flp'] : ['iso'] }] });
     } else {
-      path = (await ask({ title: 'Inserir mídia', message: 'Conexão remota: informe o caminho do arquivo no servidor.', input: { label: 'Caminho' }, confirmLabel: 'Inserir' }))?.value;
+      path = (await ask({ title: t('media.remoteTitle'), message: t('media.remoteMsg'), input: { label: t('media.path') }, confirmLabel: t('media.insert') }))?.value;
     }
     if (path) change(m.target, path);
   }
@@ -46,17 +47,17 @@
 {#if compact}
   {#each media.filter((m) => m.source) as m (m.target)}
     <button class="btn ghost sm" disabled={busy === m.target} onclick={() => change(m.target, null)}
-      title="Ejetar {m.source.split('/').pop()}"><Eject size={14} /> Ejetar ISO</button>
+      title={t('media.ejectTitle', { v: m.source.split('/').pop() })}><Eject size={14} /> {t('media.ejectIso')}</button>
   {/each}
 {:else if media.length}
   <div class="card">
-    <h3><Disc size={16} /> Mídia removível</h3>
+    <h3><Disc size={16} /> {t('media.title')}</h3>
     {#each media as m (m.target)}
       <div class="row">
-        <div class="dev"><b>{m.device === 'floppy' ? 'Disquete' : 'CD/DVD'}</b><span>{m.target} · {m.bus.toUpperCase()}</span></div>
-        <div class="src" class:empty={!m.source} title={m.source}>{m.source ? m.source.split('/').pop() : 'Vazio'}</div>
-        <button class="btn sm" disabled={busy === m.target} onclick={() => pick(m)}><FolderOpen size={14} /> {m.source ? 'Trocar' : 'Inserir'}</button>
-        <button class="btn ghost sm" disabled={!m.source || busy === m.target} onclick={() => change(m.target, null)}><Eject size={14} /> Ejetar</button>
+        <div class="dev"><b>{m.device === 'floppy' ? t('media.floppy') : t('media.cdrom')}</b><span>{m.target} · {m.bus.toUpperCase()}</span></div>
+        <div class="src" class:empty={!m.source} title={m.source}>{m.source ? m.source.split('/').pop() : t('media.empty')}</div>
+        <button class="btn sm" disabled={busy === m.target} onclick={() => pick(m)}><FolderOpen size={14} /> {m.source ? t('media.change') : t('media.insert')}</button>
+        <button class="btn ghost sm" disabled={!m.source || busy === m.target} onclick={() => change(m.target, null)}><Eject size={14} /> {t('media.eject')}</button>
       </div>
     {/each}
   </div>

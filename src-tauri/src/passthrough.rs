@@ -33,7 +33,7 @@ pub struct PciDev {
     vendor: String,
     product: String,
     class: String,   // 0x030000
-    kind: String,    // human readable class
+    kind: String,    // class code (storage, display, ...)
     driver: Option<String>,
     iommu_group: Option<u32>,
     /// in use by the host in a way that is risky to take away
@@ -46,28 +46,33 @@ pub struct HostDevices {
     pci: Vec<PciDev>,
 }
 
+/// Device class code; the UI translates it.
 fn class_kind(class: u32) -> &'static str {
     match class >> 8 {
-        0x0100..=0x01ff => "Armazenamento",
-        0x0200..=0x02ff => "Rede",
-        0x0300..=0x03ff => "Vídeo",
-        0x0400..=0x04ff => "Multimídia/áudio",
-        0x0c03 => "Controladora USB",
-        0x0c05 => "SMBus",
-        0x0c00..=0x0cff => "Barramento serial",
-        0x0d00..=0x0dff => "Sem fio",
-        0x1080 => "Criptografia",
-        _ => "Outro",
+        0x0100..=0x01ff => "storage",
+        0x0200..=0x02ff => "network",
+        0x0300..=0x03ff => "display",
+        0x0400..=0x04ff => "multimedia",
+        0x0c03 => "usb-controller",
+        0x0c05 => "smbus",
+        0x0c00..=0x0cff => "serial-bus",
+        0x0d00..=0x0dff => "wireless",
+        0x1080 => "crypto",
+        _ => "other",
     }
 }
 
+/// Risk code for devices the host is using; the UI explains it.
 fn pci_risk(class: u32, driver: Option<&str>) -> Option<String> {
     let bound = driver.is_some() && driver != Some("vfio-pci");
+    if !bound {
+        return None;
+    }
     match class >> 8 {
-        0x0300..=0x03ff if bound => Some("Provavelmente é a placa de vídeo em uso pelo host: a tela do host pode apagar.".into()),
-        0x0c03 if bound => Some("Controladora USB do host: teclado e mouse ligados a ela deixarão de funcionar.".into()),
-        0x0100..=0x01ff if bound => Some("Controladora de disco do host: se o sistema estiver nela, o host trava.".into()),
-        0x0200..=0x02ff if bound => Some("Placa de rede do host: o host perde essa conexão.".into()),
+        0x0300..=0x03ff => Some("gpu".into()),
+        0x0c03 => Some("usb".into()),
+        0x0100..=0x01ff => Some("storage".into()),
+        0x0200..=0x02ff => Some("nic".into()),
         _ => None,
     }
 }
@@ -183,10 +188,10 @@ pub async fn list_passthrough(state: State<'_, AppState>, conn_id: String, uuid:
 fn hostdev_xml(kind: &str, id: &str) -> CmdResult<String> {
     match kind {
         "usb" => {
-            let (v, p) = id.split_once(':').ok_or("id USB inválido")?;
+            let (v, p) = id.split_once(':').ok_or("invalid USB id")?;
             let ok = |s: &str| s.starts_with("0x") && s.len() == 6 && s[2..].chars().all(|c| c.is_ascii_hexdigit());
             if !ok(v) || !ok(p) {
-                return Err("id USB inválido".into());
+                return Err("invalid USB id".into());
             }
             Ok(format!(
                 "<hostdev mode='subsystem' type='usb' managed='yes'><source startupPolicy='optional'><vendor id='{v}'/><product id='{p}'/></source></hostdev>"
@@ -194,16 +199,16 @@ fn hostdev_xml(kind: &str, id: &str) -> CmdResult<String> {
         }
         "pci" => {
             // 0000:03:00.0
-            let (dom, rest) = id.split_once(':').ok_or("endereço PCI inválido")?;
-            let (bus, rest) = rest.split_once(':').ok_or("endereço PCI inválido")?;
-            let (slot, func) = rest.split_once('.').ok_or("endereço PCI inválido")?;
-            let hex = |s: &str| u32::from_str_radix(s, 16).map_err(|_| "endereço PCI inválido".to_string());
+            let (dom, rest) = id.split_once(':').ok_or("invalid PCI address")?;
+            let (bus, rest) = rest.split_once(':').ok_or("invalid PCI address")?;
+            let (slot, func) = rest.split_once('.').ok_or("invalid PCI address")?;
+            let hex = |s: &str| u32::from_str_radix(s, 16).map_err(|_| "invalid PCI address".to_string());
             Ok(format!(
                 "<hostdev mode='subsystem' type='pci' managed='yes'><source><address domain='0x{:04x}' bus='0x{:02x}' slot='0x{:02x}' function='0x{:x}'/></source></hostdev>",
                 hex(dom)?, hex(bus)?, hex(slot)?, hex(func)?
             ))
         }
-        _ => Err("tipo inválido".into()),
+        _ => Err("invalid type".into()),
     }
 }
 

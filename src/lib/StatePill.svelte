@@ -1,9 +1,10 @@
 <script>
-  import { STATE_LABEL } from './store.svelte.js';
+  import { t } from './i18n.svelte.js';
+  import { stateLabel } from './store.svelte.js';
   let { state, compact = false } = $props();
 </script>
 
-<span class="pill {state}" class:compact><i></i>{#if !compact}{STATE_LABEL[state] ?? state}{/if}</span>
+<span class="pill {state}" class:compact><i></i>{#if !compact}{stateLabel(state)}{/if}</span>
 
 <style>
   .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500;

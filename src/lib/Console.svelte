@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte';
   import RFB from '@novnc/novnc';
   import { SpiceMainConn, sendCtrlAltDel } from '../vendor/spice-html5/main.js';
   import { Maximize, Keyboard, RefreshCw, Expand } from '@lucide/svelte';
@@ -20,7 +21,7 @@
     status = 'connecting';
     error = '';
     try {
-      const info = await api.openConsole(connId, dom.uuid);
+      const info = await api.openConsole(connId, uuid);
       kind = info.kind;
       if (info.kind === 'vnc') openVnc(info); else openSpice(info);
     } catch (e) {
@@ -93,6 +94,8 @@
     if (!sc || !fitGuest || !sc.agent_connected || !wrap) return;
     const w = wrap.clientWidth - (wrap.clientWidth % 8);
     const h = wrap.clientHeight - (wrap.clientHeight % 8);
+    const c = screen?.querySelector('canvas');
+    if (c && c.width === w && c.height === h) return;
     if (w > 0 && h > 0) sc.resize_window(0, w, h, 32, 0, 0);
   }
 
@@ -111,8 +114,13 @@
     else if (client?.kind === 'spice') sendCtrlAltDel(client.obj);
   }
 
+  // The VM list is re-fetched every 2 s, so `dom` is a new object each time.
+  // Depend only on primitives that matter, or the console would reconnect on every poll.
+  let uuid = $derived(dom.uuid);
+  let live = $derived(dom.state === 'running' || dom.state === 'paused');
   $effect(() => {
-    if (dom.state === 'running' || dom.state === 'paused') open();
+    uuid;
+    if (live) untrack(open);
     return close;
   });
 </script>

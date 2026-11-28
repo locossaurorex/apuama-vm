@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte';
   import { Save, RotateCcw } from '@lucide/svelte';
   import { api } from './api.js';
   import { toast } from './store.svelte.js';
@@ -8,7 +9,7 @@
   let dirty = $derived(text !== original);
 
   async function load() {
-    try { original = text = await api.getXml(connId, dom.uuid, true); }
+    try { original = text = await api.getXml(connId, uuid, true); }
     catch (e) { toast(e); }
   }
   async function save() {
@@ -18,7 +19,9 @@
       await load();
     } catch (e) { toast(e); }
   }
-  $effect(() => { dom.uuid; load(); });
+  // `dom` is replaced on every 2 s poll: key the reload on the uuid only
+  let uuid = $derived(dom.uuid);
+  $effect(() => { uuid; untrack(load); });
 </script>
 
 <div class="xml">

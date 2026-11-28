@@ -11,13 +11,46 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "Apuama", "width": 1320, "height": 820, "minWidth": 980, "minHeight": 620 }
+      {
+        "label": "main",
+        "title": "Apuama",
+        "width": 1320,
+        "height": 820,
+        "minWidth": 980,
+        "minHeight": 620
+      }
     ],
-    "security": { "csp": null }
+    "security": {
+      "csp": null
+    }
   },
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Utility",
+    "shortDescription": "Modern manager for libvirt/KVM virtual machines",
+    "longDescription": "Apuama manages libvirt/KVM virtual machines, locally or over SSH, with live charts, an embedded SPICE/VNC console, a new-VM wizard, hardware editing, USB/PCI passthrough and snapshots.",
+    "license": "GPL-2.0-or-later",
+    "homepage": "https://github.com/locossaurorex/apuama-vm",
+    "linux": {
+      "deb": {
+        "depends": [
+          "libvirt0"
+        ],
+        "section": "admin"
+      },
+      "rpm": {
+        "depends": [
+          "libvirt-libs"
+        ]
+      }
+    }
   }
 }

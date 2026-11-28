@@ -1,6 +1,8 @@
 <script>
   import { t } from './i18n.svelte.js';
-  import { Plus, LayoutGrid, Unplug, Languages, Database, Network } from '@lucide/svelte';
+  import { Plus, LayoutGrid, Unplug, Languages, Database, Network, Info } from '@lucide/svelte';
+  import AboutDialog from './AboutDialog.svelte';
+  let showAbout = $state(false);
   import { i18n, setLocale, LOCALES } from './i18n.svelte.js';
   import { app, removeConnection } from './store.svelte.js';
   import StatePill from './StatePill.svelte';
@@ -51,12 +53,16 @@
   </div>
 
   <button class="btn ghost add" onclick={onconnect}><Plus size={16} /> {t('nav.newConnection')}</button>
+  <div class="foot">
   <label class="lang" title={t('common.language')}>
     <Languages size={14} />
     <select value={i18n.locale} onchange={(e) => setLocale(e.currentTarget.value)}>
       {#each Object.entries(LOCALES) as [code, name]}<option value={code}>{name}</option>{/each}
     </select>
   </label>
+  <button class="icon about" title={t('about.open')} aria-label={t('about.open')} onclick={() => (showAbout = true)}><Info size={15} /></button>
+  </div>
+{#if showAbout}<AboutDialog onclose={() => (showAbout = false)} />{/if}
 </aside>
 
 <style>
@@ -80,7 +86,10 @@
   .vm .n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pct { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
   .add { justify-content: center; }
-  .lang { display: flex; align-items: center; gap: 8px; padding: 4px 10px; color: var(--text-3); font-size: 12px; }
+  .foot { display: flex; align-items: center; }
+  .icon.about { opacity: 1; padding: 6px; margin-right: 4px; }
+  .icon.about:hover { color: var(--text); background: var(--surface-2); }
+  .lang { flex: 1; display: flex; align-items: center; gap: 8px; padding: 4px 10px; color: var(--text-3); font-size: 12px; }
   .lang select { flex: 1; appearance: none; -webkit-appearance: none; background: transparent; border: 0; color: var(--text-2); font: inherit; cursor: pointer; padding: 4px 0; outline: none; }
   .lang select option { background: var(--surface); color: var(--text); }
   .lang select:hover { color: var(--text); }

@@ -77,7 +77,6 @@
   .osname { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
   .meta { font-size: 12.5px; color: var(--text-3); margin-top: 2px; }
   .hint { margin: 0; font-size: 13px; color: var(--text-2); }
-  code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
   .sect { display: flex; align-items: center; gap: 7px; margin: 16px 0 8px; font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; }
   .sect em { font-style: normal; text-transform: none; letter-spacing: 0; }
   .ips { display: flex; flex-wrap: wrap; gap: 8px; }

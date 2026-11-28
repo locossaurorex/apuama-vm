@@ -2,5 +2,5 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open"]
+  "permissions": ["core:default", "dialog:allow-open", {"identifier": "opener:allow-open-url", "allow": [{"url": "https://github.com/locossaurorex/apuama-vm*"}, {"url": "https://pt.wikipedia.org/*"}, {"url": "https://en.wikipedia.org/*"}]}]
 }

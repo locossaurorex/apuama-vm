@@ -18,7 +18,8 @@
     "@lucide/svelte": "^1.83.0",
     "@novnc/novnc": "^1.7.0",
     "@tauri-apps/api": "~2.12.5",
-    "@tauri-apps/plugin-dialog": "^2.8.4"
+    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "@tauri-apps/plugin-opener": "^2.7.3"
   },
   "private": true,
   "license": "GPL-2.0-or-later",

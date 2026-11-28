@@ -13,7 +13,13 @@
   <img src="docs/screenshots/dashboard.png" alt="Apuama dashboard" width="900">
 </p>
 
-> *Apuama* (Tupi-Guarani): "one who doesn't stay home; swift; that has a current."
+> **Apuama** is a word from **Tupi-Guarani**, an Indigenous language family of Brazil, meaning *"one who doesn't stay home; swift; that has a current."* — [about the name](#about-the-name)
+
+## About the name
+
+**Apuama** (pronounced *ah-poo-AH-mah*) comes from **Tupi-Guarani**, a family of Indigenous languages spoken in Brazil and neighbouring countries. Old Tupi was once the most widely spoken language along the Brazilian coast, and it lives on in thousands of everyday Brazilian words and place names.
+
+The word means **"one who doesn't stay home; swift; that has a current"** — which felt right for an app whose job is to keep virtual machines moving: starting, migrating and flowing between hosts. The name is also a small tribute to the Indigenous peoples of Brazil and their languages.
 
 ## Why
 
@@ -131,7 +137,9 @@ It bundles [spice-html5](https://gitlab.freedesktop.org/spice/spice-html5) (LGPL
 
 ## Português (Brasil)
 
-O **Apuama** é um gerenciador de máquinas virtuais libvirt/KVM com interface moderna — uma alternativa ao virt-manager, primeiro para Linux e depois para macOS. *Apuama*, em tupi-guarani, significa "que não para em casa, veloz, que tem correnteza".
+O **Apuama** é um gerenciador de máquinas virtuais libvirt/KVM com interface moderna — uma alternativa ao virt-manager, primeiro para Linux e depois para macOS.
+
+**Sobre o nome:** *Apuama* é uma palavra do **tupi-guarani**, família de línguas indígenas do Brasil, e significa **"que não para em casa, veloz, que tem correnteza"** — combina com um app cuja função é manter máquinas virtuais em movimento. O nome também é uma pequena homenagem aos povos indígenas do Brasil e às suas línguas, presentes até hoje em milhares de palavras e nomes de lugares do português brasileiro.
 
 **Principais recursos:** conexões locais e remotas via SSH, painel com gráficos ao vivo, console SPICE/VNC embutido, assistente de criação de VMs com padrões por sistema operacional, edição de hardware (CPU, memória, boot, discos, rede, mídia), passthrough USB/PCI, snapshots compatíveis com UEFI, informações do convidado via qemu-guest-agent e editor de XML.
 

@@ -4,6 +4,7 @@ mod devices;
 mod guest;
 mod hardware;
 mod libvirt;
+mod snapshots;
 
 pub fn run() {
     tauri::Builder::default()
@@ -32,6 +33,10 @@ pub fn run() {
             hardware::add_nic,
             hardware::remove_nic,
             hardware::set_nic_link,
+            snapshots::list_snapshots,
+            snapshots::create_snapshot,
+            snapshots::revert_snapshot,
+            snapshots::delete_snapshot,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Apuama");

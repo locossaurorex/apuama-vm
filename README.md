@@ -25,6 +25,6 @@ GPL-2.0-or-later. Inclui [spice-html5](https://gitlab.freedesktop.org/spice/spic
 
 1. **MVP** — conexões local/SSH, lista e gráficos ao vivo, ciclo de vida, console VNC/SPICE embutido, editor XML  ← atual
 2. Assistente de nova VM (ISO / cloud image, libosinfo)
-3. Edição de hardware (discos, NICs, USB/PCI passthrough, boot, UEFI/TPM)
-4. Storage pools/volumes, redes virtuais, snapshots
+3. Edição de hardware — CPU/RAM, boot, discos, NICs, mídia, snapshots ✓ · falta passthrough USB/PCI
+4. Storage pools/volumes, redes virtuais
 5. Migração, clone, áudio/USB via SPICE, build macOS

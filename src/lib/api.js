@@ -36,3 +36,10 @@ export const hwApi = {
   removeNic: (connId, uuid, mac) => invoke('remove_nic', { connId, uuid, mac }),
   setNicLink: (connId, uuid, mac, up) => invoke('set_nic_link', { connId, uuid, mac, up }),
 };
+
+export const snapApi = {
+  list: (connId, uuid) => invoke('list_snapshots', { connId, uuid }),
+  create: (connId, uuid, snap) => invoke('create_snapshot', { connId, uuid, snap }),
+  revert: (connId, uuid, name) => invoke('revert_snapshot', { connId, uuid, name }),
+  remove: (connId, uuid, name) => invoke('delete_snapshot', { connId, uuid, name }),
+};

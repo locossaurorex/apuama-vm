@@ -1,0 +1,233 @@
+//! Storage pools and volumes (phase 4).
+
+use serde::{Deserialize, Serialize};
+use tauri::State;
+use virt::connect::Connect;
+use virt::storage_pool::StoragePool;
+use virt::storage_vol::StorageVol;
+use virt::sys;
+
+use crate::libvirt::{AppState, CmdResult};
+
+fn e(err: virt::error::Error) -> String {
+    err.to_string()
+}
+
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('\'', "&apos;")
+}
+
+fn valid_name(n: &str) -> bool {
+    !n.is_empty() && n.len() <= 128 && n.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+}
+
+#[derive(Serialize)]
+pub struct Pool {
+    name: String,
+    kind: String,
+    path: Option<String>,
+    active: bool,
+    autostart: bool,
+    persistent: bool,
+    capacity: u64,
+    allocation: u64,
+    available: u64,
+    volumes: u32,
+}
+
+#[tauri::command]
+pub async fn list_pools(state: State<'_, AppState>, conn_id: String) -> CmdResult<Vec<Pool>> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<Vec<Pool>> {
+        let mut out = Vec::new();
+        for p in c.list_all_storage_pools(0).map_err(e)? {
+            let xml = p.get_xml_desc(0).map_err(e)?;
+            let doc = roxmltree::Document::parse(&xml).map_err(|x| x.to_string())?;
+            let root = doc.root_element();
+            let path = doc
+                .descendants()
+                .find(|n| n.has_tag_name("path") && n.parent().map(|p| p.has_tag_name("target")).unwrap_or(false))
+                .and_then(|n| n.text())
+                .map(String::from);
+            let info = p.get_info().ok();
+            let active = p.is_active().unwrap_or(false);
+            out.push(Pool {
+                name: p.get_name().map_err(e)?,
+                kind: root.attribute("type").unwrap_or("").into(),
+                path,
+                active,
+                autostart: p.get_autostart().unwrap_or(false),
+                persistent: p.is_persistent().unwrap_or(true),
+                capacity: info.as_ref().map(|i| i.capacity).unwrap_or(0),
+                allocation: info.as_ref().map(|i| i.allocation).unwrap_or(0),
+                available: info.as_ref().map(|i| i.available).unwrap_or(0),
+                volumes: if active { p.num_of_volumes().unwrap_or(0) } else { 0 },
+            });
+        }
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(out)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[tauri::command]
+pub async fn pool_action(state: State<'_, AppState>, conn_id: String, name: String, action: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let p = StoragePool::lookup_by_name(&c, &name).map_err(e)?;
+        match action.as_str() {
+            "start" => p.create(0).map(|_| ()),
+            "stop" => p.destroy().map(|_| ()),
+            "refresh" => p.refresh(0).map(|_| ()),
+            "autostart-on" => p.set_autostart(true).map(|_| ()),
+            "autostart-off" => p.set_autostart(false).map(|_| ()),
+            // removes the pool definition only; files on disk are kept
+            "undefine" => {
+                if p.is_active().unwrap_or(false) {
+                    p.destroy().map_err(e)?;
+                }
+                p.undefine().map(|_| ())
+            }
+            other => return Err(format!("unknown action: {other}")),
+        }
+        .map_err(e)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[derive(Deserialize)]
+pub struct NewPool {
+    name: String,
+    path: String,
+}
+
+/// Directory pool: the simplest and most common kind.
+#[tauri::command]
+pub async fn create_pool(state: State<'_, AppState>, conn_id: String, pool: NewPool) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        if !valid_name(&pool.name) {
+            return Err("invalid name: use letters, digits, '.', '_' or '-'".into());
+        }
+        if !pool.path.starts_with('/') {
+            return Err("the path must be absolute".into());
+        }
+        let xml = format!(
+            "<pool type='dir'><name>{}</name><target><path>{}</path></target></pool>",
+            esc(&pool.name),
+            esc(&pool.path)
+        );
+        let p = StoragePool::define_xml(&c, &xml, 0).map_err(e)?;
+        // create the directory if missing (no-op when it exists)
+        let _ = p.build(0);
+        p.create(0).map_err(e)?;
+        p.set_autostart(true).map_err(e)?;
+        Ok(())
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[derive(Serialize)]
+pub struct Volume {
+    name: String,
+    path: String,
+    format: Option<String>,
+    capacity: u64,
+    allocation: u64,
+    used_by: Vec<String>,
+}
+
+/// Map disk/cdrom file paths to the VMs that reference them.
+fn disk_users(c: &Connect) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for d in c.list_all_domains(0).unwrap_or_default() {
+        let (Ok(name), Ok(xml)) = (d.get_name(), d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE)) else { continue };
+        let Ok(doc) = roxmltree::Document::parse(&xml) else { continue };
+        for s in doc.descendants().filter(|n| n.has_tag_name("source") && n.parent().map(|p| p.has_tag_name("disk")).unwrap_or(false)) {
+            if let Some(f) = s.attribute("file").or(s.attribute("dev")) {
+                out.push((f.to_string(), name.clone()));
+            }
+        }
+    }
+    out
+}
+
+#[tauri::command]
+pub async fn list_volumes(state: State<'_, AppState>, conn_id: String, pool: String) -> CmdResult<Vec<Volume>> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<Vec<Volume>> {
+        let p = StoragePool::lookup_by_name(&c, &pool).map_err(e)?;
+        let users = disk_users(&c);
+        let mut out = Vec::new();
+        for v in p.list_all_volumes(0).map_err(e)? {
+            let path = v.get_path().map_err(e)?;
+            let info = v.get_info().ok();
+            let format = v.get_xml_desc(0).ok().and_then(|x| {
+                let doc = roxmltree::Document::parse(&x).ok()?;
+                let f = doc.descendants().find(|n| n.has_tag_name("format"))?.attribute("type")?.to_string();
+                Some(f)
+            });
+            let mut used_by: Vec<String> = users.iter().filter(|(f, _)| *f == path).map(|(_, n)| n.clone()).collect();
+            used_by.dedup();
+            out.push(Volume {
+                name: v.get_name().map_err(e)?,
+                capacity: info.as_ref().map(|i| i.capacity).unwrap_or(0),
+                allocation: info.as_ref().map(|i| i.allocation).unwrap_or(0),
+                format,
+                used_by,
+                path,
+            });
+        }
+        out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        Ok(out)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[derive(Deserialize)]
+pub struct NewVolume {
+    name: String,
+    size_gib: u64,
+    format: String, // qcow2 | raw
+}
+
+#[tauri::command]
+pub async fn create_volume(state: State<'_, AppState>, conn_id: String, pool: String, vol: NewVolume) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        if !valid_name(&vol.name) {
+            return Err("invalid name: use letters, digits, '.', '_' or '-'".into());
+        }
+        let fmt = if vol.format == "raw" { "raw" } else { "qcow2" };
+        let p = StoragePool::lookup_by_name(&c, &pool).map_err(e)?;
+        let xml = format!(
+            "<volume><name>{}</name><capacity unit='GiB'>{}</capacity><target><format type='{fmt}'/></target></volume>",
+            esc(&vol.name),
+            vol.size_gib
+        );
+        StorageVol::create_xml(&p, &xml, 0).map(|_| ()).map_err(e)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[tauri::command]
+pub async fn delete_volume(state: State<'_, AppState>, conn_id: String, pool: String, name: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let p = StoragePool::lookup_by_name(&c, &pool).map_err(e)?;
+        let v = StorageVol::lookup_by_name(&p, &name).map_err(e)?;
+        let path = v.get_path().map_err(e)?;
+        let users: Vec<String> = disk_users(&c).into_iter().filter(|(f, _)| *f == path).map(|(_, n)| n).collect();
+        if !users.is_empty() {
+            return Err(format!("volume in use by: {}", users.join(", ")));
+        }
+        v.delete(0).map_err(e)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}

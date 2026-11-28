@@ -13,6 +13,7 @@ export const app = $state({
   toasts: [],
   busy: {},           // uuid -> action in flight
   wizard: null,       // connId while the new-VM wizard is open
+  hostView: null,     // { connId, page: 'storage' | 'networks' }
 });
 
 export function toast(msg, kind = 'error') {
@@ -114,6 +115,7 @@ export function friendlyError(msg) {
     [/^shrinking a disk/i, 'err.shrink'],
     [/^this VM has no VNC or SPICE/i, 'err.noDisplay'],
     [/does not listen on a TCP port/i, 'err.noTcpRemote'],
+    [/^volume in use by: (.+)$/i, 'err.volInUse'],
   ];
   for (const [re, key] of rules) {
     const m = msg.match(re);

@@ -1,6 +1,6 @@
 <script>
   import { t } from './i18n.svelte.js';
-  import { Plus, LayoutGrid, Unplug, Languages } from '@lucide/svelte';
+  import { Plus, LayoutGrid, Unplug, Languages, Database, Network } from '@lucide/svelte';
   import { i18n, setLocale, LOCALES } from './i18n.svelte.js';
   import { app, removeConnection } from './store.svelte.js';
   import StatePill from './StatePill.svelte';
@@ -18,7 +18,7 @@
     <span>Apuama</span>
   </div>
 
-  <button class="nav" class:on={!app.selected} onclick={() => (app.selected = null)}>
+  <button class="nav" class:on={!app.selected && !app.hostView} onclick={() => { app.selected = null; app.hostView = null; }}>
     <LayoutGrid size={16} /> {t('nav.overview')}
   </button>
 
@@ -32,9 +32,15 @@
             <button class="icon" title={t('nav.disconnect')} onclick={() => removeConnection(h.id)}><Unplug size={13} /></button>
           </span>
         </div>
+        {#each [['storage', 'nav.storage', Database], ['networks', 'nav.networks', Network]] as [page, label, Icon]}
+          <button class="nav sub" class:on={app.hostView?.connId === h.id && app.hostView?.page === page}
+            onclick={() => { app.hostView = { connId: h.id, page }; app.selected = null; }}>
+            <Icon size={14} /> <span class="n">{t(label)}</span>
+          </button>
+        {/each}
         {#each app.domains[h.id] ?? [] as d (d.uuid)}
           <button class="nav vm" class:on={app.selected?.uuid === d.uuid && app.selected?.connId === h.id}
-            onclick={() => (app.selected = { connId: h.id, uuid: d.uuid })}>
+            onclick={() => { app.selected = { connId: h.id, uuid: d.uuid }; app.hostView = null; }}>
             <StatePill state={d.state} compact />
             <span class="n">{d.name}</span>
             {#if d.state === 'running'}<span class="pct">{d.cpu_pct.toFixed(0)}%</span>{/if}
@@ -69,6 +75,8 @@
     font: inherit; font-size: 14px; padding: 9px 10px; border-radius: 10px; cursor: pointer; text-align: left; }
   .nav:hover { background: var(--surface-2); color: var(--text); }
   .nav.on { background: var(--surface-3); color: var(--text); }
+  .nav.sub { color: var(--text-3); font-size: 13px; padding: 7px 10px; }
+  .nav.sub.on, .nav.sub:hover { color: var(--text); }
   .vm .n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pct { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
   .add { justify-content: center; }

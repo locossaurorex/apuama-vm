@@ -94,6 +94,7 @@
       const uuid = await createApi.create(connId, spec);
       await refresh(connId);
       app.selected = { connId, uuid };
+      app.hostView = null;
       app.tab = start ? 'console' : 'overview';
       toast(t('wiz.created', { n: name }), 'ok');
       onclose();

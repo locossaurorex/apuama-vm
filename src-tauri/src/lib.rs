@@ -4,8 +4,10 @@ mod devices;
 mod guest;
 mod hardware;
 mod libvirt;
+mod networks;
 mod passthrough;
 mod snapshots;
+mod storage;
 
 pub fn run() {
     tauri::Builder::default()
@@ -42,6 +44,15 @@ pub fn run() {
             passthrough::list_passthrough,
             passthrough::attach_hostdev,
             passthrough::detach_hostdev,
+            storage::list_pools,
+            storage::pool_action,
+            storage::create_pool,
+            storage::list_volumes,
+            storage::create_volume,
+            storage::delete_volume,
+            networks::list_networks,
+            networks::network_action,
+            networks::create_network,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Apuama");

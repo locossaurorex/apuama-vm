@@ -1,0 +1,212 @@
+<script>
+  import { untrack } from 'svelte';
+  import { open as openDialog } from '@tauri-apps/plugin-dialog';
+  import { Database, HardDrive, Plus, Play, Square, RefreshCw, Trash2, FolderOpen, FileBox, Search } from '@lucide/svelte';
+  import { storageApi } from './api.js';
+  import { app, toast, friendlyError, fmtMem } from './store.svelte.js';
+  import { confirmAsk } from './dialog.svelte.js';
+  import { t } from './i18n.svelte.js';
+
+  let { connId } = $props();
+  let host = $derived(app.hosts.find((h) => h.id === connId));
+  let local = $derived(connId.split('://')[1]?.startsWith('/') ?? false);
+
+  let pools = $state([]);
+  let sel = $state(null); // pool name
+  let vols = $state([]);
+  let busy = $state(false);
+  let newPool = $state(null);
+  let newVol = $state(null);
+  let q = $state('');
+  let shown = $derived(q ? vols.filter((v) => v.name.toLowerCase().includes(q.toLowerCase())) : vols);
+
+  let pool = $derived(pools.find((p) => p.name === sel));
+  const gib = (b) => fmtMem(b / 1024);
+
+  async function loadPools() {
+    try {
+      pools = await storageApi.pools(connId);
+      if (!pools.find((p) => p.name === sel)) sel = pools.find((p) => p.active)?.name ?? pools[0]?.name ?? null;
+    } catch (e) { toast(e); }
+  }
+  async function loadVols() {
+    vols = [];
+    if (!pool?.active) return;
+    try { vols = await storageApi.volumes(connId, pool.name); } catch (e) { toast(e); }
+  }
+  $effect(() => { connId; untrack(loadPools); });
+  $effect(() => { sel; pool?.active; q = ''; untrack(loadVols); });
+
+  async function run(fn, ok) {
+    busy = true;
+    try {
+      await fn();
+      if (ok) toast(ok, 'ok');
+      await loadPools();
+      await loadVols();
+    } catch (e) {
+      toast(friendlyError(String(e)));
+    } finally {
+      busy = false;
+    }
+  }
+
+  const act = (p, a) => run(() => storageApi.poolAction(connId, p.name, a), t('st.done'));
+  async function removePool(p) {
+    if (await confirmAsk(t('st.removePoolTitle', { n: p.name }), t('st.removePoolMsg', { p: p.path ?? '' }), { danger: true, confirmLabel: t('st.removePool') }))
+      run(() => storageApi.poolAction(connId, p.name, 'undefine'), t('st.poolRemoved'));
+  }
+  async function browsePool() {
+    const d = await openDialog({ directory: true, multiple: false });
+    if (d) newPool.path = d;
+  }
+  const createPool = () => run(async () => { await storageApi.createPool(connId, newPool); sel = newPool.name; newPool = null; }, t('st.poolCreated', { n: newPool.name }));
+  const createVol = () => run(async () => { await storageApi.createVolume(connId, pool.name, newVol); newVol = null; }, t('st.volCreated', { n: newVol.name }));
+  async function deleteVol(v) {
+    if (await confirmAsk(t('st.deleteVolTitle', { n: v.name }), t('st.deleteVolMsg', { p: v.path }), { danger: true, confirmLabel: t('st.delete') }))
+      run(() => storageApi.deleteVolume(connId, pool.name, v.name), t('st.volDeleted'));
+  }
+  const pct = (a, b) => (b ? Math.min(100, (a / b) * 100) : 0);
+</script>
+
+<section class="page">
+  <header>
+    <div>
+      <h1>{t('st.title')}</h1>
+      <p>{t('st.subtitle', { h: host?.hostname ?? connId })}</p>
+    </div>
+    <button class="btn primary" disabled={busy || !!newPool} onclick={() => (newPool = { name: '', path: '' })}><Plus size={16} /> {t('st.newPool')}</button>
+  </header>
+
+  {#if newPool}
+    <div class="card form">
+      <label>{t('st.poolName')}<input bind:value={newPool.name} placeholder="vms" /></label>
+      <label class="grow">{t('st.poolPath')}
+        <div class="row"><input bind:value={newPool.path} placeholder="/srv/vms" />
+          {#if local}<button class="btn" onclick={browsePool}><FolderOpen size={15} /></button>{/if}</div>
+      </label>
+      <small>{t('st.poolHint')}</small>
+      <div class="fbtn">
+        <button class="btn ghost sm" onclick={() => (newPool = null)}>{t('common.cancel')}</button>
+        <button class="btn primary sm" disabled={busy || !newPool.name || !newPool.path} onclick={createPool}>{t('st.create')}</button>
+      </div>
+    </div>
+  {/if}
+
+  <div class="cols">
+    <div class="pools">
+      {#each pools as p (p.name)}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="card pool" class:on={p.name === sel} class:off={!p.active} onclick={() => (sel = p.name)}>
+          <div class="ptop">
+            <span class="ic"><Database size={16} /></span>
+            <div class="pn"><b>{p.name}</b><small>{p.kind}{p.path ? ` · ${p.path}` : ''}</small></div>
+            <span class="pill" class:ok={p.active}>{p.active ? t('st.active') : t('st.inactive')}</span>
+          </div>
+          {#if p.active}
+            <div class="bar"><i style="width:{pct(p.allocation, p.capacity)}%" class:hot={pct(p.allocation, p.capacity) > 90}></i></div>
+            <div class="pmeta"><span>{t('st.used', { u: gib(p.allocation), c: gib(p.capacity) })}</span><span>{t('st.vols', { n: p.volumes })}</span></div>
+          {/if}
+        </div>
+      {/each}
+    </div>
+
+    {#if pool}
+      <div class="card detail">
+        <div class="dhead">
+          <h3><HardDrive size={16} /> {t('st.volumes', { p: pool.name })}</h3>
+          <div class="acts">
+            {#if pool.active}
+              <button class="btn ghost sm" disabled={busy} onclick={() => act(pool, 'refresh')} title={t('st.refresh')}><RefreshCw size={14} /></button>
+              <button class="btn ghost sm" disabled={busy} onclick={() => act(pool, 'stop')}><Square size={14} /> {t('st.stop')}</button>
+            {:else}
+              <button class="btn sm" disabled={busy} onclick={() => act(pool, 'start')}><Play size={14} /> {t('st.start')}</button>
+            {/if}
+            <label class="mini"><input type="checkbox" checked={pool.autostart} disabled={busy}
+              onchange={(e) => act(pool, e.currentTarget.checked ? 'autostart-on' : 'autostart-off')} /> {t('st.autostart')}</label>
+            <button class="btn ghost sm danger" disabled={busy} onclick={() => removePool(pool)} title={t('st.removePool')}><Trash2 size={14} /></button>
+          </div>
+        </div>
+
+        {#if !pool.active}
+          <p class="empty">{t('st.inactiveHint')}</p>
+        {:else}
+          {#if vols.length > 8}
+            <div class="search"><Search size={14} /><input bind:value={q} placeholder={t('pt.filter')} /></div>
+          {/if}
+          {#each shown as v (v.name)}
+            <div class="vol">
+              <span class="ic"><FileBox size={15} /></span>
+              <div class="vn">
+                <b title={v.path}>{v.name}</b>
+                <small>{v.format ?? '?'} · {gib(v.allocation)} / {gib(v.capacity)} · {v.used_by.length ? t('st.usedBy', { v: v.used_by.join(', ') }) : t('st.unused')}</small>
+              </div>
+              <button class="btn ghost sm danger" disabled={busy || v.used_by.length > 0} title={v.used_by.length ? t('st.inUse') : t('st.delete')} onclick={() => deleteVol(v)}><Trash2 size={14} /></button>
+            </div>
+          {:else}
+            <p class="empty">{t('st.noVolumes')}</p>
+          {/each}
+
+          {#if newVol}
+            <div class="vform">
+              <label>{t('st.volName')}<input bind:value={newVol.name} /></label>
+              <label>{t('st.volSize')}<input type="number" min="1" bind:value={newVol.size_gib} /></label>
+              <label>{t('st.volFormat')}<select bind:value={newVol.format}>
+                <option value="qcow2">{t('st.qcow2')}</option><option value="raw">{t('st.raw')}</option>
+              </select></label>
+              <div class="fbtn">
+                <button class="btn ghost sm" onclick={() => (newVol = null)}>{t('common.cancel')}</button>
+                <button class="btn primary sm" disabled={busy || !newVol.name || !newVol.size_gib} onclick={createVol}>{t('st.create')}</button>
+              </div>
+            </div>
+          {:else}
+            <button class="btn sm addvol" disabled={busy} onclick={() => (newVol = { name: 'disk.qcow2', size_gib: 20, format: 'qcow2' })}><Plus size={14} /> {t('st.newVolume')}</button>
+          {/if}
+        {/if}
+      </div>
+    {/if}
+  </div>
+</section>
+
+<style>
+  .page { padding: 28px 32px; display: flex; flex-direction: column; gap: 18px; height: 100%; overflow: auto; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; }
+  h1 { margin: 0; font-size: 30px; font-weight: 650; letter-spacing: -.02em; }
+  header p { margin: 6px 0 0; color: var(--text-3); }
+  .cols { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 16px; align-items: start; }
+  .pools { display: flex; flex-direction: column; gap: 10px; }
+  .pool { cursor: pointer; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; transition: border-color .15s; }
+  .pool:hover { border-color: var(--border-strong); }
+  .pool.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+  .pool.off { opacity: .7; }
+  .ptop { display: flex; align-items: center; gap: 10px; }
+  .ic { color: var(--text-2); display: flex; }
+  .pn { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .pn b { font-size: 14px; } .pn small { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--text-3); }
+  .pill.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .bar { height: 6px; border-radius: 9px; background: var(--surface-3); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  .bar i.hot { background: var(--danger); }
+  .pmeta { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-3); }
+  .dhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
+  .acts { display: flex; align-items: center; gap: 6px; }
+  .mini { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); margin: 0 6px; cursor: pointer; }
+  .vol { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .vn { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .vn b { font-size: 13.5px; font-family: ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vn small { font-size: 11.5px; color: var(--text-3); }
+  .empty { color: var(--text-3); font-size: 13px; margin: 6px 0; }
+  .addvol { margin-top: 10px; }
+  .form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+  .form label, .vform label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-2); }
+  .form .grow { flex: 1; min-width: 260px; }
+  .row { display: flex; gap: 8px; } .row input { flex: 1; }
+  .form small { flex-basis: 100%; font-size: 11.5px; color: var(--text-3); }
+  .fbtn { flex-basis: 100%; display: flex; justify-content: flex-end; gap: 8px; grid-column: 1 / -1; }
+  .vform { display: grid; grid-template-columns: 1fr 120px 1fr; gap: 10px; align-items: end; margin-top: 10px; padding: 14px; border-radius: 12px; border: 1px dashed var(--border-strong); }
+  .search { display: flex; align-items: center; gap: 8px; padding: 0 12px; margin-bottom: 6px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border-strong); color: var(--text-3); }
+  .search input { flex: 1; border: 0; background: none; padding: 8px 0; }
+  select { background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; padding: 8px 10px; font: inherit; }
+</style>

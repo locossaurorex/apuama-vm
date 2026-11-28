@@ -50,3 +50,18 @@ export const ptApi = {
   attach: (connId, uuid, kind, id) => invoke('attach_hostdev', { connId, uuid, kind, id }),
   detach: (connId, uuid, kind, id) => invoke('detach_hostdev', { connId, uuid, kind, id }),
 };
+
+export const storageApi = {
+  pools: (connId) => invoke('list_pools', { connId }),
+  poolAction: (connId, name, action) => invoke('pool_action', { connId, name, action }),
+  createPool: (connId, pool) => invoke('create_pool', { connId, pool }),
+  volumes: (connId, pool) => invoke('list_volumes', { connId, pool }),
+  createVolume: (connId, pool, vol) => invoke('create_volume', { connId, pool, vol }),
+  deleteVolume: (connId, pool, name) => invoke('delete_volume', { connId, pool, name }),
+};
+
+export const netApi = {
+  list: (connId) => invoke('list_networks', { connId }),
+  action: (connId, name, action) => invoke('network_action', { connId, name, action }),
+  create: (connId, net) => invoke('create_network', { connId, net }),
+};

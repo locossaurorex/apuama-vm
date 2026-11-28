@@ -7,6 +7,8 @@
   import VmDetail from './lib/VmDetail.svelte';
   import ConnectDialog from './lib/ConnectDialog.svelte';
   import Dialog from './lib/Dialog.svelte';
+  import StoragePage from './lib/StoragePage.svelte';
+  import NetworksPage from './lib/NetworksPage.svelte';
   import CreateWizard from './lib/CreateWizard.svelte';
 
   let showConnect = $state(false);
@@ -17,7 +19,11 @@
 <div class="shell">
   <Sidebar onconnect={() => (showConnect = true)} />
   <main>
-    {#if dom}
+    {#if app.hostView}
+      {#key `${app.hostView.connId}|${app.hostView.page}`}
+        {#if app.hostView.page === 'storage'}<StoragePage connId={app.hostView.connId} />{:else}<NetworksPage connId={app.hostView.connId} />{/if}
+      {/key}
+    {:else if dom}
       {#key `${app.selected.connId}|${dom.uuid}`}
         <VmDetail connId={app.selected.connId} {dom} />
       {/key}

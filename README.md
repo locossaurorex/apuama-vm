@@ -1,30 +1,140 @@
-# Apuama
+<p align="center">
+  <img src="assets/logo.svg" width="96" alt="Apuama logo">
+</p>
 
-Gerenciador de máquinas virtuais libvirt com UI moderna — Linux primeiro, macOS em seguida.
-*Apuama* (tupi): "que não para em casa, veloz, que tem correnteza".
+<h1 align="center">Apuama</h1>
 
-Stack: Tauri 2 · Rust (`virt` crate / libvirt) · Svelte 5 · noVNC.
-O [virt-manager](https://github.com/virt-manager/virt-manager) é usado como referência de comportamento.
+<p align="center">
+  A modern, native-feeling manager for libvirt/KVM virtual machines — a fresh take on virt-manager.<br>
+  Linux first, macOS next.
+</p>
 
-## Licença
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" alt="Apuama dashboard" width="900">
+</p>
 
-GPL-2.0-or-later. Inclui [spice-html5](https://gitlab.freedesktop.org/spice/spice-html5) (LGPL-3.0-or-later) em `src/vendor/spice-html5`; por isso builds distribuídos ficam sob GPLv3.
+> *Apuama* (Tupi-Guarani): "one who doesn't stay home; swift; that has a current."
 
-## Dependências (Ubuntu/Debian)
+## Why
 
-    sudo apt install libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev \
-      libayatana-appindicator3-dev libvirt-dev build-essential
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust >= 1.77
+[virt-manager](https://github.com/virt-manager/virt-manager) is powerful and battle-tested, but its GTK3 interface shows its age and it does not feel at home on macOS. Apuama talks to the same libvirt API, so it manages the same VMs — local or remote over SSH — with a modern UI, live charts and an embedded console.
 
-## Rodar
+virt-manager is used as a **behavioural reference** (which XML to generate, sensible per-OS defaults, edge cases). Apuama is a new codebase.
 
-    npm install
-    npm run tauri dev
+## Features
+
+- **Connections** — local (`qemu:///system`, `qemu:///session`) and remote over SSH (`qemu+ssh://user@host/system`), saved between sessions, auto-reconnect when libvirtd restarts
+- **Dashboard** — every host and VM at a glance, with live CPU sparklines and host memory usage
+- **Lifecycle** — start, shut down (ACPI/guest agent), reboot, pause/resume, force reset, force off, autostart
+- **Embedded console**
+  - **SPICE** (via [spice-html5](https://gitlab.freedesktop.org/spice/spice-html5)), including displays with `listen type='none'` through `virDomainOpenGraphicsFD`
+  - **VNC** (via [noVNC](https://github.com/novnc/noVNC))
+  - remote consoles tunnelled through `ssh -W`, scale-to-fit, guest resolution follows the window (SPICE agent), Ctrl+Alt+Del, fullscreen
+- **New VM wizard** — install from ISO or import an existing disk; OS detection from the file name; per-OS defaults (VirtIO for Linux; SATA/e1000e/QXL + Hyper-V enlightenments for Windows; TPM 2.0 + Secure Boot for Windows 11); UEFI or BIOS; picks the storage pool with the most free space and warns when space is short
+- **Hardware editing**
+  - CPU count and memory
+  - boot order (disks, CD-ROM, PXE) and boot menu
+  - disks: add (pool + bus), grow, remove (optionally deleting the file)
+  - network cards: add, remove, plug/unplug the virtual cable
+  - removable media: insert, change, eject ISO (live)
+  - **USB passthrough** (hot-plug; `startupPolicy='optional'` so the VM still boots when the device is unplugged)
+  - **PCI passthrough** with IOMMU groups and warnings for devices the host is using (GPU, USB controller, storage, NIC)
+- **Snapshots** — external snapshots, so they work with UEFI VMs (libvirt refuses internal ones there); running VMs keep their memory state and come back exactly where they were
+- **Guest information** (qemu-guest-agent) — OS, hostname, kernel, IP addresses and filesystem usage; IPs fall back to libvirt's DHCP leases when there is no agent
+- **XML editor** — the full domain XML for anything the UI does not cover yet
+- Friendly explanations for common libvirt errors, dark and light themes
+
+| Console | Hardware | New VM |
+|---|---|---|
+| ![Console](docs/screenshots/console.png) | ![Hardware](docs/screenshots/hardware.png) | ![Wizard](docs/screenshots/wizard.png) |
+
+> The interface is currently in Brazilian Portuguese. Translations (starting with English) are planned.
+
+## Install / build
+
+There are no packaged releases yet; build from source.
+
+### Dependencies (Debian/Ubuntu)
+
+```sh
+sudo apt install libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev \
+  libayatana-appindicator3-dev librsvg2-dev libvirt-dev build-essential pkg-config
+# Rust >= 1.77
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+# Node.js >= 20
+```
+
+Your user needs access to libvirt (usually membership of the `libvirt` group).
+
+### Run
+
+```sh
+npm install
+npm run tauri dev      # development
+npm run tauri build    # release bundle (.deb, .rpm, AppImage)
+```
+
+### Troubleshooting
+
+- **`cannot execute binary /usr/local/bin/qemu-…: Permission denied`** — libvirtd found a self-built QEMU in `/usr/local/bin` first and AppArmor blocks it. Make libvirtd use the distribution QEMU:
+  ```sh
+  sudo mkdir -p /etc/systemd/system/libvirtd.service.d
+  printf '[Service]\nEnvironment="PATH=/usr/sbin:/usr/bin:/sbin:/bin"\n' | sudo tee /etc/systemd/system/libvirtd.service.d/path.conf
+  sudo systemctl daemon-reload && sudo systemctl restart libvirtd
+  ```
+- **Guest information shows "no agent"** — install and start `qemu-guest-agent` *inside the VM* (not on the host).
+
+## Architecture
+
+```
+┌──────────────── Tauri 2 window ────────────────┐
+│  Svelte 5 UI  ── invoke() ──►  Rust backend     │
+│  noVNC / spice-html5 ◄─ ws://127.0.0.1 ─┐      │
+└──────────────────────────────────────────┼──────┘
+                                           │ per-session WebSocket bridge
+                 libvirt API (virt crate)  │ (random token, closes when idle)
+                         │                 ▼
+                     libvirtd ──►  QEMU display (OpenGraphicsFD / TCP / ssh -W)
+```
+
+| Path | What |
+|---|---|
+| `src-tauri/src/libvirt.rs` | connections, domain list & stats, lifecycle |
+| `src-tauri/src/console.rs` | WebSocket ↔ VNC/SPICE bridge |
+| `src-tauri/src/create.rs` | new-VM wizard backend, per-OS domain XML |
+| `src-tauri/src/hardware.rs` | CPU/memory, boot order, disks, NICs |
+| `src-tauri/src/devices.rs` | removable media |
+| `src-tauri/src/passthrough.rs` | USB/PCI passthrough |
+| `src-tauri/src/snapshots.rs` | external snapshots |
+| `src-tauri/src/guest.rs` | guest agent info |
+| `src/lib/` | Svelte components |
 
 ## Roadmap
 
-1. **MVP** — conexões local/SSH, lista e gráficos ao vivo, ciclo de vida, console VNC/SPICE embutido, editor XML  ← atual
-2. Assistente de nova VM (ISO / cloud image, libosinfo)
-3. Edição de hardware — CPU/RAM, boot, discos, NICs, mídia, snapshots, passthrough USB/PCI ✓
-4. Storage pools/volumes, redes virtuais
-5. Migração, clone, áudio/USB via SPICE, build macOS
+1. ~~MVP: connections, live stats, lifecycle, console, XML editor~~
+2. ~~New VM wizard~~
+3. ~~Hardware editing, snapshots, USB/PCI passthrough~~
+4. Storage pools/volumes and virtual networks management
+5. Migration, cloning, SPICE audio/USB redirection
+6. English UI and translations
+7. macOS build (connecting to remote hosts over SSH)
+
+Contributions, bug reports and ideas are welcome — please open an issue.
+
+## License
+
+Apuama is licensed under the **GNU General Public License v2.0 or later** (see [LICENSE](LICENSE)).
+
+It bundles [spice-html5](https://gitlab.freedesktop.org/spice/spice-html5) (LGPL-3.0-or-later) unmodified in `src/vendor/spice-html5`; as a combined work, distributed builds are therefore covered by the GPL v3. It also uses [noVNC](https://github.com/novnc/noVNC) (MPL-2.0), [libvirt](https://libvirt.org) via the [`virt`](https://crates.io/crates/virt) crate, [Tauri](https://tauri.app), [Svelte](https://svelte.dev) and [Lucide](https://lucide.dev) icons.
+
+---
+
+## Português (Brasil)
+
+O **Apuama** é um gerenciador de máquinas virtuais libvirt/KVM com interface moderna — uma alternativa ao virt-manager, primeiro para Linux e depois para macOS. *Apuama*, em tupi-guarani, significa "que não para em casa, veloz, que tem correnteza".
+
+**Principais recursos:** conexões locais e remotas via SSH, painel com gráficos ao vivo, console SPICE/VNC embutido, assistente de criação de VMs com padrões por sistema operacional, edição de hardware (CPU, memória, boot, discos, rede, mídia), passthrough USB/PCI, snapshots compatíveis com UEFI, informações do convidado via qemu-guest-agent e editor de XML.
+
+**Como compilar:** instale as dependências listadas acima e rode `npm install` seguido de `npm run tauri dev`. A interface está em português; a tradução para inglês está nos planos.
+
+Sugestões e contribuições são bem-vindas — abra uma *issue*.

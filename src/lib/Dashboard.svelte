@@ -57,7 +57,7 @@
             <span>{d.vcpus} vCPU · {fmtMem(d.max_mem_kib)}</span>
             <span class="cpu">{d.state === 'running' ? d.cpu_pct.toFixed(0) + '%' : ''}</span>
           </div>
-          <Actions connId={h.id} dom={d} />
+          <Actions connId={h.id} dom={d} compact />
         </div>
       {:else}
         <div class="none">Nenhuma VM neste host.</div>

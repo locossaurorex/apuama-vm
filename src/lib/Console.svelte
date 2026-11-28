@@ -77,8 +77,14 @@
   }
 
   function fitScale() {
-    const c = screen?.querySelector('canvas');
-    if (!c || !wrap) return;
+    if (!screen || !wrap) return;
+    // spice-html5 appends a new canvas for every new primary surface (e.g. after a
+    // guest resolution change) and the old one can linger: show only the newest.
+    // (hidden, not removed: spice-html5 may still removeChild() it later)
+    const all = screen.querySelectorAll('canvas');
+    all.forEach((cv, i) => { cv.style.display = i === all.length - 1 ? 'block' : 'none'; });
+    const c = all[all.length - 1];
+    if (!c) return;
     const s = Math.min(wrap.clientWidth / c.width, wrap.clientHeight / c.height, fitGuest ? 1 : Infinity);
     screen.style.width = `${c.width}px`;
     screen.style.height = `${c.height}px`;
@@ -96,7 +102,8 @@
     if (!sc || !fitGuest || !sc.agent_connected || !wrap) return;
     const w = wrap.clientWidth - (wrap.clientWidth % 8);
     const h = wrap.clientHeight - (wrap.clientHeight % 8);
-    const c = screen?.querySelector('canvas');
+    const cs = screen?.querySelectorAll('canvas');
+    const c = cs?.[cs.length - 1];
     if (c && c.width === w && c.height === h) return;
     if (w > 0 && h > 0) sc.resize_window(0, w, h, 32, 0, 0);
   }

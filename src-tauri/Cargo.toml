@@ -3,6 +3,8 @@ name = "apuama-vm"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-2.0-or-later"
+description = "Modern manager for libvirt/KVM virtual machines"
+repository = "https://github.com/locossaurorex/apuama-vm"
 
 [lib]
 name = "apuama_lib"

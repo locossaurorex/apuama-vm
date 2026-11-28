@@ -7,6 +7,7 @@
   import Console from './Console.svelte';
   import XmlEditor from './XmlEditor.svelte';
   import MediaCard from './MediaCard.svelte';
+  import GuestCard from './GuestCard.svelte';
   let { connId, dom } = $props();
 
   let hist = $derived(app.history[`${connId}|${dom.uuid}`] ?? { cpu: [], mem: [] });
@@ -55,6 +56,8 @@
           <div class="sub">{fmtMem(dom.max_mem_kib)} alocada{dom.used_mem_kib == null && on ? ' · uso real requer balloon driver' : ''}</div>
         </div>
       </div>
+
+      <GuestCard {connId} {dom} />
 
       <div class="card info">
         <h3>Detalhes</h3>

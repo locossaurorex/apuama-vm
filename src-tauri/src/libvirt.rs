@@ -17,6 +17,8 @@ pub struct AppState {
     pub conns: Mutex<HashMap<String, Arc<Connect>>>,
     /// uuid -> (cpu_time ns, sampled at)
     samples: Mutex<HashMap<String, (u64, Instant)>>,
+    /// running domains whose balloon stats period we already enabled
+    stats_enabled: Mutex<std::collections::HashSet<String>>,
 }
 
 impl AppState {
@@ -158,7 +160,18 @@ pub async fn list_domains(state: State<'_, AppState>, conn_id: String) -> CmdRes
             samples.remove(&uuid);
         }
 
-        let used_mem_kib = if st == "running" { guest_used_mem(&d) } else { None };
+        let used_mem_kib = if st == "running" {
+            // balloon stats are only refreshed when a collection period is set
+            let mut en = state.stats_enabled.lock().unwrap();
+            if !en.contains(&uuid) {
+                let _ = d.set_memory_stats_period(5, sys::VIR_DOMAIN_AFFECT_LIVE);
+                en.insert(uuid.clone());
+            }
+            guest_used_mem(&d)
+        } else {
+            state.stats_enabled.lock().unwrap().remove(&uuid);
+            None
+        };
 
         out.push(DomainInfo {
             name: d.get_name().map_err(e)?,
@@ -205,8 +218,9 @@ fn guest_used_mem(d: &Domain) -> Option<u64> {
     let stats = d.memory_stats(0).ok()?;
     let get = |tag: u32| stats.iter().find(|s| s.tag == tag).map(|s| s.val);
     let avail = get(sys::VIR_DOMAIN_MEMORY_STAT_AVAILABLE as u32)?;
-    let unused = get(sys::VIR_DOMAIN_MEMORY_STAT_UNUSED as u32)?;
-    Some(avail.saturating_sub(unused))
+    // "usable" ≈ guest MemAvailable (excludes reclaimable cache); older agents lack it
+    let free = get(sys::VIR_DOMAIN_MEMORY_STAT_USABLE as u32).or(get(sys::VIR_DOMAIN_MEMORY_STAT_UNUSED as u32))?;
+    Some(avail.saturating_sub(free))
 }
 
 pub fn lookup(c: &Connect, uuid: &str) -> CmdResult<Domain> {

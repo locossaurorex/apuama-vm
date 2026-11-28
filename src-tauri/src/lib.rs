@@ -1,6 +1,7 @@
 mod console;
 mod create;
 mod devices;
+mod guest;
 mod libvirt;
 
 pub fn run() {
@@ -20,6 +21,7 @@ pub fn run() {
             create::create_vm,
             devices::list_media,
             devices::change_media,
+            guest::guest_info,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Apuama");

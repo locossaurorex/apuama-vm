@@ -20,3 +20,7 @@ export const devApi = {
   listMedia: (connId, uuid) => invoke('list_media', { connId, uuid }),
   changeMedia: (connId, uuid, target, path) => invoke('change_media', { connId, uuid, target, path }),
 };
+
+export const guestApi = {
+  info: (connId, uuid) => invoke('guest_info', { connId, uuid }),
+};

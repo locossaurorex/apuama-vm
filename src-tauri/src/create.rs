@@ -244,7 +244,7 @@ fn build_xml(s: &VmSpec, emulator: &str, disk_path: &str) -> String {
     x += "    <sound model='ich9'/>\n    <audio id='1' type='spice'/>\n";
     x += &format!("    <video>\n      <model type='{video}' heads='1' primary='yes'/>\n    </video>\n");
     x += "    <redirdev bus='usb' type='spicevmc'/>\n    <redirdev bus='usb' type='spicevmc'/>\n";
-    x += "    <memballoon model='virtio'/>\n";
+    x += "    <memballoon model='virtio'>\n      <stats period='5'/>\n    </memballoon>\n";
     x += "    <rng model='virtio'>\n      <backend model='random'>/dev/urandom</backend>\n    </rng>\n";
     if s.tpm {
         x += "    <tpm model='tpm-crb'>\n      <backend type='emulator' version='2.0'/>\n    </tpm>\n";

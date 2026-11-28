@@ -53,7 +53,8 @@ async function refresh(connId) {
   app.domains[connId] = list;
   for (const d of list) {
     const key = `${connId}|${d.uuid}`;
-    const h = (app.history[key] ??= { cpu: [], mem: [] });
+    if (!app.history[key]) app.history[key] = { cpu: [], mem: [] };
+    const h = app.history[key];
     const memPct = d.state === 'running'
       ? ((d.used_mem_kib ?? d.mem_kib) / d.max_mem_kib) * 100 : 0;
     h.cpu.push(d.cpu_pct); h.mem.push(memPct);
@@ -90,6 +91,8 @@ export function friendlyError(msg) {
       (m) => `Arquivo de disco não encontrado ou sem permissão: ${m[1]}`],
     [/Network '([^']+)' is not active/i,
       (m) => `A rede virtual "${m[1]}" está parada. Inicie-a com: virsh net-start ${m[1]}`],
+    [/unable to find any master var store for loader: (\S+)/i,
+      (m) => `O firmware UEFI da VM não foi encontrado (${m[1]}). O arquivo foi movido ou apagado? Corrija os caminhos de <loader>/<nvram> na aba XML.`],
     [/domain is not running/i, () => 'A VM não está em execução.'],
   ];
   for (const [re, fmt] of rules) {

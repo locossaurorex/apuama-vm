@@ -1,13 +1,19 @@
 <script>
   import RFB from '@novnc/novnc';
-  import { Maximize, Keyboard, RefreshCw } from '@lucide/svelte';
+  import { SpiceMainConn, sendCtrlAltDel } from '../vendor/spice-html5/main.js';
+  import { Maximize, Keyboard, RefreshCw, Expand } from '@lucide/svelte';
   import { api } from './api.js';
   let { connId, dom } = $props();
 
-  let screen;
-  let rfb = null;
+  const screenId = `spice-${Math.random().toString(36).slice(2)}`;
+  let wrap;          // outer box (fixed size)
+  let screen;        // element the client renders into
+  let client = null; // { kind, obj }
+  let kind = $state('');
   let status = $state('idle'); // idle | connecting | connected | error
   let error = $state('');
+  let fitGuest = $state(true); // SPICE: ask guest agent to match window size
+  let observers = [];
 
   async function open() {
     close();
@@ -15,28 +21,95 @@
     error = '';
     try {
       const info = await api.openConsole(connId, dom.uuid);
-      rfb = new RFB(screen, info.ws_url, {
-        wsProtocols: ['binary'],
-        credentials: info.password ? { password: info.password } : undefined,
-      });
-      rfb.scaleViewport = true;
-      rfb.background = 'transparent';
-      rfb.addEventListener('connect', () => { status = 'connected'; rfb.focus(); });
-      rfb.addEventListener('disconnect', (e) => {
-        status = e.detail.clean ? 'idle' : 'error';
-        if (!e.detail.clean) error = 'Conexão VNC perdida';
-        rfb = null;
-      });
-      rfb.addEventListener('credentialsrequired', () => {
-        const p = prompt('Senha VNC');
-        if (p != null) rfb.sendCredentials({ password: p });
-      });
+      kind = info.kind;
+      if (info.kind === 'vnc') openVnc(info); else openSpice(info);
     } catch (e) {
       status = 'error';
       error = String(e);
     }
   }
-  function close() { rfb?.disconnect(); rfb = null; }
+
+  function openVnc(info) {
+    const rfb = new RFB(screen, info.ws_url, {
+      wsProtocols: ['binary'],
+      credentials: info.password ? { password: info.password } : undefined,
+    });
+    rfb.scaleViewport = true;
+    rfb.background = 'transparent';
+    rfb.addEventListener('connect', () => { status = 'connected'; rfb.focus(); });
+    rfb.addEventListener('disconnect', (e) => {
+      if (client?.obj !== rfb) return;
+      status = e.detail.clean ? 'idle' : 'error';
+      if (!e.detail.clean) error = 'Conexão VNC perdida';
+      client = null;
+    });
+    rfb.addEventListener('credentialsrequired', () => {
+      const p = prompt('Senha VNC');
+      if (p != null) rfb.sendCredentials({ password: p });
+    });
+    client = { kind: 'vnc', obj: rfb };
+  }
+
+  function openSpice(info) {
+    const sc = new SpiceMainConn({
+      uri: info.ws_url,
+      password: info.password ?? '',
+      screen_id: screenId,
+      onerror: (e) => {
+        if (client?.obj !== sc) return;
+        status = 'error';
+        error = `SPICE: ${e?.message ?? e}`;
+      },
+      onsuccess: () => { status = 'connected'; },
+      onagent: () => requestGuestResize(),
+    });
+    client = { kind: 'spice', obj: sc };
+
+    // spice-html5 draws canvases at the guest's native size: scale them to fit.
+    const ro = new ResizeObserver(() => { fitScale(); scheduleGuestResize(); });
+    ro.observe(wrap);
+    const mo = new MutationObserver(fitScale);
+    mo.observe(screen, { childList: true, subtree: true, attributes: true, attributeFilter: ['width', 'height'] });
+    observers = [ro, mo];
+  }
+
+  function fitScale() {
+    const c = screen?.querySelector('canvas');
+    if (!c || !wrap) return;
+    const s = Math.min(wrap.clientWidth / c.width, wrap.clientHeight / c.height, fitGuest ? 1 : Infinity);
+    screen.style.width = `${c.width}px`;
+    screen.style.height = `${c.height}px`;
+    // transform (not CSS size) keeps spice-html5's offsetX/offsetY mouse math correct
+    screen.style.transform = `translate(-50%, -50%) scale(${s})`;
+  }
+
+  let resizeTimer;
+  function scheduleGuestResize() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(requestGuestResize, 400);
+  }
+  function requestGuestResize() {
+    const sc = client?.kind === 'spice' ? client.obj : null;
+    if (!sc || !fitGuest || !sc.agent_connected || !wrap) return;
+    const w = wrap.clientWidth - (wrap.clientWidth % 8);
+    const h = wrap.clientHeight - (wrap.clientHeight % 8);
+    if (w > 0 && h > 0) sc.resize_window(0, w, h, 32, 0, 0);
+  }
+
+  function close() {
+    observers.forEach((o) => o.disconnect());
+    observers = [];
+    const c = client;
+    client = null;
+    if (c?.kind === 'vnc') c.obj.disconnect();
+    if (c?.kind === 'spice') { try { c.obj.stop(); } catch {} }
+    if (screen) { screen.replaceChildren(); screen.removeAttribute('style'); }
+  }
+
+  function ctrlAltDel() {
+    if (client?.kind === 'vnc') client.obj.sendCtrlAltDel();
+    else if (client?.kind === 'spice') sendCtrlAltDel(client.obj);
+  }
 
   $effect(() => {
     if (dom.state === 'running' || dom.state === 'paused') open();
@@ -46,13 +119,23 @@
 
 <div class="console">
   <div class="bar">
-    <span class="st {status}">{({ idle: 'Desconectado', connecting: 'Conectando…', connected: 'Conectado', error: 'Erro' })[status]}</span>
+    <span class="st {status}">
+      {({ idle: 'Desconectado', connecting: 'Conectando…', connected: 'Conectado', error: 'Erro' })[status]}
+      {#if kind}<span class="kind">{kind.toUpperCase()}</span>{/if}
+    </span>
     <div class="sp"></div>
-    <button class="btn ghost sm" disabled={status !== 'connected'} onclick={() => rfb.sendCtrlAltDel()}><Keyboard size={14} /> Ctrl+Alt+Del</button>
+    {#if kind === 'spice'}
+      <label class="fit" title="Pede ao agente SPICE do convidado para ajustar a resolução à janela">
+        <input type="checkbox" bind:checked={fitGuest} onchange={() => { fitScale(); requestGuestResize(); }} />
+        <Expand size={14} /> Ajustar resolução
+      </label>
+    {/if}
+    <button class="btn ghost sm" disabled={status !== 'connected'} onclick={ctrlAltDel}><Keyboard size={14} /> Ctrl+Alt+Del</button>
     <button class="btn ghost sm" onclick={open}><RefreshCw size={14} /> Reconectar</button>
-    <button class="btn ghost sm" onclick={() => screen.requestFullscreen()}><Maximize size={14} /></button>
+    <button class="btn ghost sm" onclick={() => wrap.requestFullscreen()}><Maximize size={14} /></button>
   </div>
-  <div class="screen" bind:this={screen}>
+  <div class="wrap" class:spice={kind === 'spice'} bind:this={wrap}>
+    <div class="screen" id={screenId} bind:this={screen}></div>
     {#if dom.state === 'shutoff'}
       <div class="msg">A VM está desligada.</div>
     {:else if status === 'error'}
@@ -65,10 +148,15 @@
   .console { display: flex; flex-direction: column; height: 100%; gap: 12px; }
   .bar { display: flex; align-items: center; gap: 8px; }
   .sp { flex: 1; }
-  .st { font-size: 12px; color: var(--text-3); }
+  .st { font-size: 12px; color: var(--text-3); display: flex; align-items: center; gap: 8px; }
   .st.connected { color: var(--ok); } .st.error { color: var(--danger); }
-  .screen { flex: 1; min-height: 0; border-radius: 16px; background: #000; overflow: hidden; position: relative;
+  .kind { font-size: 10px; letter-spacing: .06em; padding: 2px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); }
+  .fit { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); margin-right: 6px; cursor: pointer; }
+  .wrap { flex: 1; min-height: 0; border-radius: 16px; background: #000; overflow: hidden; position: relative;
     border: 1px solid var(--border); }
+  .wrap:not(.spice) .screen { width: 100%; height: 100%; }
+  .wrap.spice .screen { position: absolute; left: 50%; top: 50%; transform-origin: center; }
+  .wrap.spice .screen :global(canvas) { display: block; outline: none; }
   .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); padding: 24px; text-align: center; }
   .msg.err { color: var(--danger); }
 </style>

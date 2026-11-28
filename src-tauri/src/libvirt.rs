@@ -46,6 +46,8 @@ pub struct HostInfo {
     mhz: u32,
     memory_kib: u64,
     free_memory_kib: u64,
+    /// total - free - buffers - cached
+    used_memory_kib: u64,
 }
 
 #[derive(Serialize)]
@@ -119,6 +121,7 @@ pub async fn host_info(state: State<'_, AppState>, conn_id: String) -> CmdResult
         mhz: ni.mhz,
         memory_kib: ni.memory,
         free_memory_kib: c.get_free_memory().map(|b| b / 1024).unwrap_or(0),
+        used_memory_kib: node_used_mem(&c).unwrap_or(0),
     })
 }
 
@@ -165,6 +168,30 @@ pub async fn list_domains(state: State<'_, AppState>, conn_id: String) -> CmdRes
     }
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     Ok(out)
+}
+
+/// Host memory in use, excluding page cache/buffers (like `free`'s "used").
+fn node_used_mem(c: &Connect) -> Option<u64> {
+    unsafe {
+        let mut n: std::os::raw::c_int = 0;
+        let cell = sys::VIR_NODE_MEMORY_STATS_ALL_CELLS;
+        if sys::virNodeGetMemoryStats(c.as_ptr(), cell, std::ptr::null_mut(), &mut n, 0) < 0 || n <= 0 {
+            return None;
+        }
+        let mut params: Vec<sys::virNodeMemoryStats> = vec![std::mem::zeroed(); n as usize];
+        if sys::virNodeGetMemoryStats(c.as_ptr(), cell, params.as_mut_ptr(), &mut n, 0) < 0 {
+            return None;
+        }
+        let get = |name: &str| {
+            params[..n as usize].iter().find_map(|p| {
+                let f = std::ffi::CStr::from_ptr(p.field.as_ptr()).to_str().ok()?;
+                (f == name).then_some(p.value)
+            })
+        };
+        let total = get("total")?;
+        let unused = get("free")? + get("buffers").unwrap_or(0) + get("cached").unwrap_or(0);
+        Some(total.saturating_sub(unused))
+    }
 }
 
 fn guest_used_mem(d: &Domain) -> Option<u64> {

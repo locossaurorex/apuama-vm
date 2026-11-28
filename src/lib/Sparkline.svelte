@@ -5,7 +5,7 @@
   let pts = $derived.by(() => {
     const n = 60;
     const v = values.length ? values : [0];
-    const pad = Array(Math.max(0, n - v.length)).fill(null).concat(v.slice(-n));
+    const pad = Array(Math.max(0, n - v.length)).fill(0).concat(v.slice(-n));
     return pad
       .map((y, i) => (y == null ? null : [(i / (n - 1)) * W, height - (Math.min(y, max) / max) * (height - 4) - 2]))
       .filter(Boolean);

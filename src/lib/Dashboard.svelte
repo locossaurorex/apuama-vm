@@ -36,8 +36,8 @@
         </div>
         <div class="hstats">
           <div><b>{h.cpus}</b><span>CPUs</span></div>
-          <div><b>{fmtMem(h.memory_kib - h.free_memory_kib)}</b><span>de {fmtMem(h.memory_kib)}</span></div>
-          <div class="bar"><i style="width:{((h.memory_kib - h.free_memory_kib) / h.memory_kib) * 100}%"></i></div>
+          <div><b>{fmtMem(h.used_memory_kib)}</b><span>de {fmtMem(h.memory_kib)}</span></div>
+          <div class="bar"><i style="width:{((h.used_memory_kib) / h.memory_kib) * 100}%"></i></div>
         </div>
       </div>
     </div>

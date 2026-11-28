@@ -1,5 +1,6 @@
 <script>
   import { ask, confirmAsk } from './dialog.svelte.js';
+  import PassthroughCard from './PassthroughCard.svelte';
   import { untrack } from 'svelte';
   import { Cpu, MemoryStick, HardDrive, Disc, Network, ListOrdered, ChevronUp, ChevronDown, Plus, Trash2, Expand, Save, RotateCcw, Info } from '@lucide/svelte';
   import { hwApi, createApi } from './api.js';
@@ -236,6 +237,8 @@
         </div>
       {/if}
     </section>
+
+    <PassthroughCard {connId} {dom} />
   </div>
 {/if}
 

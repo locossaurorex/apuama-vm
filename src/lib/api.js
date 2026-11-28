@@ -43,3 +43,10 @@ export const snapApi = {
   revert: (connId, uuid, name) => invoke('revert_snapshot', { connId, uuid, name }),
   remove: (connId, uuid, name) => invoke('delete_snapshot', { connId, uuid, name }),
 };
+
+export const ptApi = {
+  hostDevices: (connId) => invoke('list_host_devices', { connId }),
+  list: (connId, uuid) => invoke('list_passthrough', { connId, uuid }),
+  attach: (connId, uuid, kind, id) => invoke('attach_hostdev', { connId, uuid, kind, id }),
+  detach: (connId, uuid, kind, id) => invoke('detach_hostdev', { connId, uuid, kind, id }),
+};

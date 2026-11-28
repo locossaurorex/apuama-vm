@@ -6,6 +6,13 @@ export default defineConfig({
   clearScreen: false,
   // no-store: WebKit otherwise reuses cached .svelte modules across dev-server restarts,
   // so the plugin never compiles them and their virtual CSS modules fail to load
-  server: { port: 1420, strictPort: true, headers: { 'Cache-Control': 'no-store' } },
+  server: {
+    port: 1420,
+    strictPort: true,
+    headers: { 'Cache-Control': 'no-store' },
+    // cargo writes thousands of files under src-tauri/target; watching them overflows
+    // the inotify queue and silently drops events for the frontend sources
+    watch: { ignored: ['**/src-tauri/**'] },
+  },
   build: { target: 'es2022' },
 });

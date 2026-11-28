@@ -4,6 +4,7 @@ mod devices;
 mod guest;
 mod hardware;
 mod libvirt;
+mod passthrough;
 mod snapshots;
 
 pub fn run() {
@@ -37,6 +38,10 @@ pub fn run() {
             snapshots::create_snapshot,
             snapshots::revert_snapshot,
             snapshots::delete_snapshot,
+            passthrough::list_host_devices,
+            passthrough::list_passthrough,
+            passthrough::attach_hostdev,
+            passthrough::detach_hostdev,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Apuama");

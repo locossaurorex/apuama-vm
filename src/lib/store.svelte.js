@@ -75,10 +75,28 @@ export async function act(connId, uuid, action) {
     await api.action(connId, uuid, action);
     await refresh(connId);
   } catch (e) {
-    toast(e);
+    toast(friendlyError(String(e)));
   } finally {
     delete app.busy[uuid];
   }
+}
+
+/** Turn common libvirt errors into actionable messages; keep the original below. */
+export function friendlyError(msg) {
+  const rules = [
+    [/Did not find USB device ([0-9a-f]{4}:[0-9a-f]{4})/i,
+      (m) => `O dispositivo USB ${m[1]} configurado nesta VM não está conectado ao host. Conecte-o, ou remova o <hostdev> na aba XML.`],
+    [/Cannot access storage file '([^']+)'/i,
+      (m) => `Arquivo de disco não encontrado ou sem permissão: ${m[1]}`],
+    [/Network '([^']+)' is not active/i,
+      (m) => `A rede virtual "${m[1]}" está parada. Inicie-a com: virsh net-start ${m[1]}`],
+    [/domain is not running/i, () => 'A VM não está em execução.'],
+  ];
+  for (const [re, fmt] of rules) {
+    const m = msg.match(re);
+    if (m) return `${fmt(m)}\n\n${msg}`;
+  }
+  return msg;
 }
 
 export function selectedDomain() {

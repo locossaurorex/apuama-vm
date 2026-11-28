@@ -5,6 +5,7 @@
   import Dashboard from './lib/Dashboard.svelte';
   import VmDetail from './lib/VmDetail.svelte';
   import ConnectDialog from './lib/ConnectDialog.svelte';
+  import CreateWizard from './lib/CreateWizard.svelte';
 
   let showConnect = $state(false);
   let dom = $derived(selectedDomain());
@@ -25,6 +26,7 @@
 </div>
 
 {#if showConnect}<ConnectDialog onclose={() => (showConnect = false)} />{/if}
+{#if app.wizard}<CreateWizard connId={app.wizard} onclose={() => (app.wizard = null)} />{/if}
 
 <div class="toasts">
   {#each app.toasts as t (t.id)}<div class="toast {t.kind}">{t.msg}</div>{/each}

@@ -11,6 +11,7 @@ export const app = $state({
   tab: 'overview',
   toasts: [],
   busy: {},           // uuid -> action in flight
+  wizard: null,       // connId while the new-VM wizard is open
 });
 
 export function toast(msg, kind = 'error') {
@@ -48,7 +49,7 @@ export async function removeConnection(id) {
   persist();
 }
 
-async function refresh(connId) {
+export async function refresh(connId) {
   const list = await api.listDomains(connId);
   app.domains[connId] = list;
   for (const d of list) {

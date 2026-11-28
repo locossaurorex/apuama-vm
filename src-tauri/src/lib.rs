@@ -1,8 +1,10 @@
 mod console;
+mod create;
 mod libvirt;
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(libvirt::AppState::default())
         .invoke_handler(tauri::generate_handler![
             libvirt::connect,
@@ -13,6 +15,8 @@ pub fn run() {
             libvirt::get_xml,
             libvirt::define_xml,
             console::open_console,
+            create::create_options,
+            create::create_vm,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Apuama");

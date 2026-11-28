@@ -1,5 +1,5 @@
 <script>
-  import { Server } from '@lucide/svelte';
+  import { Server, Plus } from '@lucide/svelte';
   import { app, fmtMem } from './store.svelte.js';
   import Sparkline from './Sparkline.svelte';
   import StatePill from './StatePill.svelte';
@@ -38,6 +38,7 @@
           <div><b>{h.cpus}</b><span>CPUs</span></div>
           <div><b>{fmtMem(h.used_memory_kib)}</b><span>de {fmtMem(h.memory_kib)}</span></div>
           <div class="bar"><i style="width:{((h.used_memory_kib) / h.memory_kib) * 100}%"></i></div>
+          <button class="btn primary" onclick={() => (app.wizard = h.id)}><Plus size={16} /> Nova VM</button>
         </div>
       </div>
     </div>

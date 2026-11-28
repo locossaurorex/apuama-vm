@@ -10,3 +10,8 @@ export const api = {
   defineXml: (connId, xml) => invoke('define_xml', { connId, xml }),
   openConsole: (connId, uuid) => invoke('open_console', { connId, uuid }),
 };
+
+export const createApi = {
+  options: (connId) => invoke('create_options', { connId }),
+  create: (connId, spec) => invoke('create_vm', { connId, spec }),
+};

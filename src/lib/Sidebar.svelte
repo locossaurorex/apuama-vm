@@ -25,7 +25,10 @@
       <div class="group">
         <div class="ghead">
           <span title={h.uri}>{h.hostname}</span>
-          <button class="icon" title="Desconectar" onclick={() => removeConnection(h.id)}><Unplug size={13} /></button>
+          <span class="gact">
+            <button class="icon add-vm" title="Nova VM" onclick={() => (app.wizard = h.id)}><Plus size={14} /></button>
+            <button class="icon" title="Desconectar" onclick={() => removeConnection(h.id)}><Unplug size={13} /></button>
+          </span>
         </div>
         {#each app.domains[h.id] ?? [] as d (d.uuid)}
           <button class="nav vm" class:on={app.selected?.uuid === d.uuid && app.selected?.connId === h.id}
@@ -51,7 +54,9 @@
   .ghead { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; font-size: 11px;
     text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); }
   .icon { background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 2px; border-radius: 6px; opacity: 0; }
+  .gact { display: flex; gap: 2px; }
   .ghead:hover .icon { opacity: 1; } .icon:hover { color: var(--danger); }
+  .icon.add-vm { opacity: 1; } .icon.add-vm:hover { color: var(--accent); }
   .nav { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; color: var(--text-2);
     font: inherit; font-size: 14px; padding: 9px 10px; border-radius: 10px; cursor: pointer; text-align: left; }
   .nav:hover { background: var(--surface-2); color: var(--text); }

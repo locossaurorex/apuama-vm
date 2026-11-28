@@ -1,0 +1,223 @@
+//! Thin layer over the libvirt API exposed to the UI as Tauri commands.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use serde::Serialize;
+use tauri::State;
+use virt::connect::Connect;
+use virt::domain::Domain;
+use virt::sys;
+
+pub type CmdResult<T> = Result<T, String>;
+
+#[derive(Default)]
+pub struct AppState {
+    pub conns: Mutex<HashMap<String, Arc<Connect>>>,
+    /// uuid -> (cpu_time ns, sampled at)
+    samples: Mutex<HashMap<String, (u64, Instant)>>,
+}
+
+impl AppState {
+    pub fn conn(&self, id: &str) -> CmdResult<Arc<Connect>> {
+        self.conns
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .ok_or_else(|| format!("conexão não encontrada: {id}"))
+    }
+}
+
+fn e(err: virt::error::Error) -> String {
+    err.to_string()
+}
+
+#[derive(Serialize)]
+pub struct HostInfo {
+    id: String,
+    uri: String,
+    hostname: String,
+    hypervisor: String,
+    lib_version: String,
+    cpu_model: String,
+    cpus: u32,
+    mhz: u32,
+    memory_kib: u64,
+    free_memory_kib: u64,
+}
+
+#[derive(Serialize)]
+pub struct DomainInfo {
+    uuid: String,
+    name: String,
+    state: &'static str,
+    vcpus: u32,
+    max_mem_kib: u64,
+    mem_kib: u64,
+    /// Guest-reported used memory (needs balloon driver), else None
+    used_mem_kib: Option<u64>,
+    cpu_pct: f64,
+    autostart: bool,
+    persistent: bool,
+}
+
+fn version_str(v: u32) -> String {
+    format!("{}.{}.{}", v / 1_000_000, (v / 1000) % 1000, v % 1000)
+}
+
+fn state_name(s: sys::virDomainState) -> &'static str {
+    match s {
+        sys::VIR_DOMAIN_RUNNING => "running",
+        sys::VIR_DOMAIN_BLOCKED => "running",
+        sys::VIR_DOMAIN_PAUSED => "paused",
+        sys::VIR_DOMAIN_SHUTDOWN => "shutting-down",
+        sys::VIR_DOMAIN_SHUTOFF => "shutoff",
+        sys::VIR_DOMAIN_CRASHED => "crashed",
+        sys::VIR_DOMAIN_PMSUSPENDED => "suspended",
+        _ => "unknown",
+    }
+}
+
+#[tauri::command]
+pub async fn connect(state: State<'_, AppState>, uri: String) -> CmdResult<HostInfo> {
+    let id = uri.clone();
+    if !state.conns.lock().unwrap().contains_key(&id) {
+        let u = uri.clone();
+        let conn = tauri::async_runtime::spawn_blocking(move || Connect::open(Some(&u)))
+            .await
+            .map_err(|x| x.to_string())?
+            .map_err(e)?;
+        state.conns.lock().unwrap().insert(id.clone(), Arc::new(conn));
+    }
+    host_info(state, id).await
+}
+
+#[tauri::command]
+pub async fn disconnect(state: State<'_, AppState>, conn_id: String) -> CmdResult<()> {
+    if let Some(c) = state.conns.lock().unwrap().remove(&conn_id) {
+        if let Ok(mut c) = Arc::try_unwrap(c) {
+            let _ = c.close();
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn host_info(state: State<'_, AppState>, conn_id: String) -> CmdResult<HostInfo> {
+    let c = state.conn(&conn_id)?;
+    let ni = c.get_node_info().map_err(e)?;
+    Ok(HostInfo {
+        id: conn_id,
+        uri: c.get_uri().map_err(e)?,
+        hostname: c.get_hostname().unwrap_or_default(),
+        hypervisor: c.get_type().unwrap_or_default(),
+        lib_version: c.get_lib_version().map(version_str).unwrap_or_default(),
+        cpu_model: ni.model,
+        cpus: ni.cpus,
+        mhz: ni.mhz,
+        memory_kib: ni.memory,
+        free_memory_kib: c.get_free_memory().map(|b| b / 1024).unwrap_or(0),
+    })
+}
+
+#[tauri::command]
+pub async fn list_domains(state: State<'_, AppState>, conn_id: String) -> CmdResult<Vec<DomainInfo>> {
+    let c = state.conn(&conn_id)?;
+    let doms = c.list_all_domains(0).map_err(e)?;
+    let now = Instant::now();
+    let mut samples = state.samples.lock().unwrap();
+    let mut out = Vec::with_capacity(doms.len());
+    for d in doms {
+        let info = d.get_info().map_err(e)?;
+        let uuid = d.get_uuid_string().map_err(e)?;
+        let st = state_name(info.state);
+
+        let mut cpu_pct = 0.0;
+        if st == "running" {
+            if let Some((prev, t)) = samples.get(&uuid) {
+                let dt = now.duration_since(*t).as_nanos() as f64;
+                if dt > 0.0 && info.cpu_time >= *prev {
+                    let vcpus = info.nr_virt_cpu.max(1) as f64;
+                    cpu_pct = ((info.cpu_time - prev) as f64 / (dt * vcpus) * 100.0).clamp(0.0, 100.0);
+                }
+            }
+            samples.insert(uuid.clone(), (info.cpu_time, now));
+        } else {
+            samples.remove(&uuid);
+        }
+
+        let used_mem_kib = if st == "running" { guest_used_mem(&d) } else { None };
+
+        out.push(DomainInfo {
+            name: d.get_name().map_err(e)?,
+            uuid,
+            state: st,
+            vcpus: info.nr_virt_cpu,
+            max_mem_kib: info.max_mem,
+            mem_kib: info.memory,
+            used_mem_kib,
+            cpu_pct,
+            autostart: d.get_autostart().unwrap_or(false),
+            persistent: d.is_persistent().unwrap_or(true),
+        });
+    }
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(out)
+}
+
+fn guest_used_mem(d: &Domain) -> Option<u64> {
+    let stats = d.memory_stats(0).ok()?;
+    let get = |tag: u32| stats.iter().find(|s| s.tag == tag).map(|s| s.val);
+    let avail = get(sys::VIR_DOMAIN_MEMORY_STAT_AVAILABLE as u32)?;
+    let unused = get(sys::VIR_DOMAIN_MEMORY_STAT_UNUSED as u32)?;
+    Some(avail.saturating_sub(unused))
+}
+
+pub fn lookup(c: &Connect, uuid: &str) -> CmdResult<Domain> {
+    Domain::lookup_by_uuid_string(c, uuid).map_err(e)
+}
+
+#[tauri::command]
+pub async fn domain_action(
+    state: State<'_, AppState>,
+    conn_id: String,
+    uuid: String,
+    action: String,
+) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        match action.as_str() {
+            "start" => d.create().map(|_| ()),
+            "shutdown" => d.shutdown().map(|_| ()),
+            "reboot" => d.reboot(0).map(|_| ()),
+            "force-off" => d.destroy().map(|_| ()),
+            "reset" => d.reset().map(|_| ()),
+            "pause" => d.suspend().map(|_| ()),
+            "resume" => d.resume().map(|_| ()),
+            "autostart-on" => d.set_autostart(true).map(|_| ()),
+            "autostart-off" => d.set_autostart(false).map(|_| ()),
+            "undefine" => d.undefine_flags(sys::VIR_DOMAIN_UNDEFINE_NVRAM).map(|_| ()),
+            other => return Err(format!("ação desconhecida: {other}")),
+        }
+        .map_err(e)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_xml(state: State<'_, AppState>, conn_id: String, uuid: String, inactive: bool) -> CmdResult<String> {
+    let c = state.conn(&conn_id)?;
+    let flags = if inactive { sys::VIR_DOMAIN_XML_INACTIVE } else { 0 };
+    lookup(&c, &uuid)?.get_xml_desc(flags).map_err(e)
+}
+
+#[tauri::command]
+pub async fn define_xml(state: State<'_, AppState>, conn_id: String, xml: String) -> CmdResult<String> {
+    let c = state.conn(&conn_id)?;
+    let d = Domain::define_xml(&c, &xml).map_err(e)?;
+    d.get_uuid_string().map_err(e)
+}

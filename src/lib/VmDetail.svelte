@@ -1,0 +1,111 @@
+<script>
+  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2 } from '@lucide/svelte';
+  import { app, fmtMem, act } from './store.svelte.js';
+  import Sparkline from './Sparkline.svelte';
+  import StatePill from './StatePill.svelte';
+  import Actions from './Actions.svelte';
+  import Console from './Console.svelte';
+  import XmlEditor from './XmlEditor.svelte';
+  let { connId, dom } = $props();
+
+  let hist = $derived(app.history[`${connId}|${dom.uuid}`] ?? { cpu: [], mem: [] });
+  let host = $derived(app.hosts.find((h) => h.id === connId));
+  let on = $derived(dom.state === 'running');
+  let memUsed = $derived(dom.used_mem_kib ?? dom.mem_kib);
+
+  const tabs = [['overview', 'Visão geral', LayoutGrid], ['console', 'Console', Monitor], ['xml', 'XML', FileCode]];
+
+  function undefine() {
+    if (confirm(`Remover a definição de "${dom.name}"? Os discos NÃO serão apagados.`)) {
+      act(connId, dom.uuid, 'undefine');
+      app.selected = null;
+    }
+  }
+</script>
+
+<section class="detail">
+  <header>
+    <div>
+      <div class="crumb">{host?.hostname ?? connId}</div>
+      <h1>{dom.name}</h1>
+      <StatePill state={dom.state} />
+    </div>
+    <Actions {connId} {dom} />
+  </header>
+
+  <nav class="tabs">
+    {#each tabs as [k, label, Icon]}
+      <button class:on={app.tab === k} onclick={() => (app.tab = k)}><Icon size={15} /> {label}</button>
+    {/each}
+  </nav>
+
+  <div class="body">
+    {#if app.tab === 'overview'}
+      <div class="cards">
+        <div class="card stat">
+          <div class="head"><Cpu size={16} /> CPU <span class="val">{on ? dom.cpu_pct.toFixed(1) : '—'}<small>%</small></span></div>
+          <Sparkline values={hist.cpu} color="var(--accent)" height={90} />
+          <div class="sub">{dom.vcpus} vCPU</div>
+        </div>
+        <div class="card stat">
+          <div class="head"><MemoryStick size={16} /> Memória
+            <span class="val">{on ? fmtMem(memUsed) : '—'}</span></div>
+          <Sparkline values={hist.mem} color="var(--accent-2)" height={90} />
+          <div class="sub">{fmtMem(dom.max_mem_kib)} alocada{dom.used_mem_kib == null && on ? ' · uso real requer balloon driver' : ''}</div>
+        </div>
+      </div>
+
+      <div class="card info">
+        <h3>Detalhes</h3>
+        <dl>
+          <dt>UUID</dt><dd class="mono">{dom.uuid}</dd>
+          <dt>vCPUs</dt><dd>{dom.vcpus}</dd>
+          <dt>Memória máxima</dt><dd>{fmtMem(dom.max_mem_kib)}</dd>
+          <dt>Persistente</dt><dd>{dom.persistent ? 'Sim' : 'Não (transiente)'}</dd>
+          <dt>Iniciar com o host</dt>
+          <dd><label class="switch"><input type="checkbox" checked={dom.autostart}
+            onchange={(e) => act(connId, dom.uuid, e.currentTarget.checked ? 'autostart-on' : 'autostart-off')} /><span></span></label></dd>
+        </dl>
+      </div>
+
+      {#if dom.state === 'shutoff'}
+        <div class="danger-zone">
+          <button class="btn danger ghost" onclick={undefine}><Trash2 size={15} /> Remover VM</button>
+        </div>
+      {/if}
+    {:else if app.tab === 'console'}
+      <Console {connId} {dom} />
+    {:else}
+      <XmlEditor {connId} {dom} />
+    {/if}
+  </div>
+</section>
+
+<style>
+  .detail { display: flex; flex-direction: column; height: 100%; padding: 28px 32px; gap: 20px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+  .crumb { font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: .08em; }
+  h1 { margin: 4px 0 10px; font-size: 30px; font-weight: 650; letter-spacing: -.02em; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+  .tabs button { display: flex; align-items: center; gap: 7px; background: none; border: 0; color: var(--text-2);
+    padding: 10px 14px; font: inherit; font-size: 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button.on { color: var(--text); border-color: var(--accent); }
+  .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .stat .head { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 14px; margin-bottom: 14px; }
+  .stat .val { margin-left: auto; font-size: 26px; color: var(--text); font-weight: 600; letter-spacing: -.02em; }
+  .stat .val small { font-size: 14px; color: var(--text-3); margin-left: 2px; }
+  .stat .sub { margin-top: 10px; font-size: 12px; color: var(--text-3); }
+  .info h3 { margin: 0 0 14px; font-size: 15px; }
+  dl { display: grid; grid-template-columns: 180px 1fr; gap: 12px 16px; margin: 0; font-size: 14px; }
+  dt { color: var(--text-3); } dd { margin: 0; }
+  .mono { font-family: ui-monospace, monospace; font-size: 12.5px; }
+  .danger-zone { display: flex; justify-content: flex-end; }
+  .switch { position: relative; display: inline-block; width: 38px; height: 22px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: var(--surface-3); border-radius: 99px; cursor: pointer; transition: .2s; }
+  .switch span::before { content: ''; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::before { transform: translateX(16px); }
+</style>

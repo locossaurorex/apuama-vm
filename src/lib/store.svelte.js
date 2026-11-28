@@ -1,0 +1,105 @@
+import { api } from './api.js';
+
+const HISTORY = 60;
+const SAVED_KEY = 'apuama.connections';
+
+export const app = $state({
+  hosts: [],          // HostInfo[]
+  domains: {},        // connId -> DomainInfo[]
+  history: {},        // `${connId}|${uuid}` -> { cpu: number[], mem: number[] }
+  selected: null,     // { connId, uuid } | null
+  tab: 'overview',
+  toasts: [],
+  busy: {},           // uuid -> action in flight
+});
+
+export function toast(msg, kind = 'error') {
+  const id = Math.random();
+  app.toasts.push({ id, msg: String(msg), kind });
+  setTimeout(() => (app.toasts = app.toasts.filter((t) => t.id !== id)), 6000);
+}
+
+function savedUris() {
+  try { return JSON.parse(localStorage.getItem(SAVED_KEY)) ?? ['qemu:///system']; }
+  catch { return ['qemu:///system']; }
+}
+function persist() {
+  localStorage.setItem(SAVED_KEY, JSON.stringify(app.hosts.map((h) => h.id)));
+}
+
+export async function addConnection(uri, save = true) {
+  try {
+    const h = await api.connect(uri);
+    if (!app.hosts.find((x) => x.id === h.id)) app.hosts.push(h);
+    if (save) persist();
+    await refresh(h.id);
+    return true;
+  } catch (e) {
+    toast(`Falha ao conectar em ${uri}: ${e}`);
+    return false;
+  }
+}
+
+export async function removeConnection(id) {
+  await api.disconnect(id).catch(() => {});
+  app.hosts = app.hosts.filter((h) => h.id !== id);
+  delete app.domains[id];
+  if (app.selected?.connId === id) app.selected = null;
+  persist();
+}
+
+async function refresh(connId) {
+  const list = await api.listDomains(connId);
+  app.domains[connId] = list;
+  for (const d of list) {
+    const key = `${connId}|${d.uuid}`;
+    const h = (app.history[key] ??= { cpu: [], mem: [] });
+    const memPct = d.state === 'running'
+      ? ((d.used_mem_kib ?? d.mem_kib) / d.max_mem_kib) * 100 : 0;
+    h.cpu.push(d.cpu_pct); h.mem.push(memPct);
+    if (h.cpu.length > HISTORY) { h.cpu.shift(); h.mem.shift(); }
+  }
+}
+
+export async function refreshHost(connId) {
+  try {
+    const h = await api.hostInfo(connId);
+    const i = app.hosts.findIndex((x) => x.id === connId);
+    if (i >= 0) app.hosts[i] = h;
+  } catch {}
+}
+
+export async function act(connId, uuid, action) {
+  app.busy[uuid] = action;
+  try {
+    await api.action(connId, uuid, action);
+    await refresh(connId);
+  } catch (e) {
+    toast(e);
+  } finally {
+    delete app.busy[uuid];
+  }
+}
+
+export function selectedDomain() {
+  const s = app.selected;
+  if (!s) return null;
+  return app.domains[s.connId]?.find((d) => d.uuid === s.uuid) ?? null;
+}
+
+export async function start() {
+  await Promise.all(savedUris().map((u) => addConnection(u, false)));
+  persist();
+  setInterval(() => app.hosts.forEach((h) => refresh(h.id).catch(() => {})), 2000);
+  setInterval(() => app.hosts.forEach((h) => refreshHost(h.id)), 10000);
+}
+
+export const fmtMem = (kib) => {
+  const g = kib / 1024 / 1024;
+  return g >= 1 ? `${g.toFixed(g >= 10 ? 0 : 1)} GiB` : `${Math.round(kib / 1024)} MiB`;
+};
+
+export const STATE_LABEL = {
+  running: 'Em execução', paused: 'Pausada', shutoff: 'Desligada',
+  'shutting-down': 'Desligando', crashed: 'Travou', suspended: 'Suspensa', unknown: 'Desconhecido',
+};

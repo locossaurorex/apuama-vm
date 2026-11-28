@@ -24,3 +24,15 @@ export const devApi = {
 export const guestApi = {
   info: (connId, uuid) => invoke('guest_info', { connId, uuid }),
 };
+
+export const hwApi = {
+  get: (connId, uuid) => invoke('get_hardware', { connId, uuid }),
+  setResources: (connId, uuid, res) => invoke('set_resources', { connId, uuid, res }),
+  setBootOrder: (connId, uuid, order, menu) => invoke('set_boot_order', { connId, uuid, order, menu }),
+  addDisk: (connId, uuid, disk) => invoke('add_disk', { connId, uuid, disk }),
+  removeDisk: (connId, uuid, target, deleteFile) => invoke('remove_disk', { connId, uuid, target, deleteFile }),
+  resizeDisk: (connId, uuid, target, sizeGib) => invoke('resize_disk', { connId, uuid, target, sizeGib }),
+  addNic: (connId, uuid, nic) => invoke('add_nic', { connId, uuid, nic }),
+  removeNic: (connId, uuid, mac) => invoke('remove_nic', { connId, uuid, mac }),
+  setNicLink: (connId, uuid, mac, up) => invoke('set_nic_link', { connId, uuid, mac, up }),
+};

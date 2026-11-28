@@ -5,6 +5,7 @@
   import Dashboard from './lib/Dashboard.svelte';
   import VmDetail from './lib/VmDetail.svelte';
   import ConnectDialog from './lib/ConnectDialog.svelte';
+  import Dialog from './lib/Dialog.svelte';
   import CreateWizard from './lib/CreateWizard.svelte';
 
   let showConnect = $state(false);
@@ -26,6 +27,7 @@
 </div>
 
 {#if showConnect}<ConnectDialog onclose={() => (showConnect = false)} />{/if}
+<Dialog />
 {#if app.wizard}<CreateWizard connId={app.wizard} onclose={() => (app.wizard = null)} />{/if}
 
 <div class="toasts">

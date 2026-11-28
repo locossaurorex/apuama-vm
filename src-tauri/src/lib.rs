@@ -2,6 +2,7 @@ mod console;
 mod create;
 mod devices;
 mod guest;
+mod hardware;
 mod libvirt;
 
 pub fn run() {
@@ -22,6 +23,15 @@ pub fn run() {
             devices::list_media,
             devices::change_media,
             guest::guest_info,
+            hardware::get_hardware,
+            hardware::set_resources,
+            hardware::set_boot_order,
+            hardware::add_disk,
+            hardware::remove_disk,
+            hardware::resize_disk,
+            hardware::add_nic,
+            hardware::remove_nic,
+            hardware::set_nic_link,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Apuama");

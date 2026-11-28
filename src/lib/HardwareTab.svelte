@@ -1,0 +1,291 @@
+<script>
+  import { ask, confirmAsk } from './dialog.svelte.js';
+  import { untrack } from 'svelte';
+  import { Cpu, MemoryStick, HardDrive, Disc, Network, ListOrdered, ChevronUp, ChevronDown, Plus, Trash2, Expand, Save, RotateCcw, Info } from '@lucide/svelte';
+  import { hwApi, createApi } from './api.js';
+  import { toast, friendlyError, fmtMem } from './store.svelte.js';
+
+  let { connId, dom } = $props();
+  let uuid = $derived(dom.uuid);
+  let running = $derived(dom.state === 'running' || dom.state === 'paused');
+
+  let hw = $state(null);
+  let opts = $state(null);
+  let busy = $state(false);
+
+  // editable copies
+  let vcpus = $state(1);
+  let memMib = $state(1024);
+  let boot = $state([]); // [{key, label, sub, on}]
+  let bootMenu = $state(false);
+
+  let resDirty = $derived(hw && (vcpus !== hw.vcpus || memMib !== hw.memory_mib));
+  let bootDirty = $state(false);
+
+  async function load() {
+    try {
+      hw = await hwApi.get(connId, uuid);
+      vcpus = hw.vcpus;
+      memMib = hw.memory_mib;
+      bootMenu = hw.boot_menu;
+      const items = [
+        ...hw.disks.map((d) => ({ key: `disk:${d.target}`, kind: d.device, label: d.device === 'cdrom' ? 'CD/DVD' : d.device === 'floppy' ? 'Disquete' : 'Disco', sub: `${d.target} · ${d.source ? d.source.split('/').pop() : 'vazio'}`, order: d.boot_order })),
+        ...hw.nics.map((n) => ({ key: `nic:${n.mac}`, kind: 'nic', label: 'Rede (PXE)', sub: `${n.source ?? n.kind} · ${n.mac}`, order: n.boot_order })),
+      ];
+      boot = [
+        ...items.filter((i) => i.order).sort((a, b) => a.order - b.order).map((i) => ({ ...i, on: true })),
+        ...items.filter((i) => !i.order).map((i) => ({ ...i, on: false })),
+      ];
+      bootDirty = false;
+    } catch (e) {
+      toast(e);
+    }
+  }
+  $effect(() => {
+    uuid;
+    untrack(load);
+    createApi.options(connId).then((o) => (opts = o)).catch(() => {});
+  });
+
+  async function run(fn, okMsg) {
+    busy = true;
+    try {
+      await fn();
+      if (okMsg) toast(okMsg, 'ok');
+      await load();
+    } catch (e) {
+      toast(friendlyError(String(e)));
+    } finally {
+      busy = false;
+    }
+  }
+
+  const nextBoot = () => (running ? ' Vale no próximo boot da VM.' : '');
+  const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib }), `CPU/memória salvas.${nextBoot()}`);
+  const saveBoot = () => run(() => hwApi.setBootOrder(connId, uuid, boot.filter((b) => b.on).map((b) => b.key), bootMenu), `Ordem de boot salva.${nextBoot()}`);
+
+  function move(i, delta) {
+    const j = i + delta;
+    if (j < 0 || j >= boot.length) return;
+    [boot[i], boot[j]] = [boot[j], boot[i]];
+    bootDirty = true;
+  }
+
+  // disks
+  let newDisk = $state(null); // { size_gib, pool, bus }
+  function startAddDisk() {
+    const pool = opts?.pools.filter((p) => p.active).sort((a, b) => b.available_bytes - a.available_bytes)[0]?.name ?? 'default';
+    newDisk = { size_gib: 20, pool, bus: 'virtio' };
+  }
+  const addDisk = () => run(async () => { const t = await hwApi.addDisk(connId, uuid, newDisk); newDisk = null; return t; }, 'Disco adicionado.');
+  async function resize(d) {
+    const cur = Math.ceil(d.capacity_bytes / 2 ** 30);
+    const r = await ask({ title: `Expandir ${d.target}`, message: `Tamanho atual: ${cur} GiB. Só é possível aumentar; depois expanda a partição dentro do convidado.`,
+      input: { label: 'Novo tamanho (GiB)', value: String(cur + 10), type: 'number', min: cur + 1 }, confirmLabel: 'Expandir' });
+    const n = parseInt(r?.value ?? '', 10);
+    if (!n || n <= cur) return;
+    run(() => hwApi.resizeDisk(connId, uuid, d.target, n),
+      `Disco ${d.target} expandido para ${n} GiB. Expanda também a partição dentro do convidado.`);
+  }
+  async function removeDisk(d) {
+    const r = await ask({ title: `Remover o disco ${d.target}?`, message: d.source ?? '', danger: true, confirmLabel: 'Remover',
+      checkbox: d.source ? { label: 'Apagar também o arquivo do disco (permanente)' } : undefined });
+    if (!r) return;
+    const del = r.checked;
+    run(() => hwApi.removeDisk(connId, uuid, d.target, !!del), del ? 'Disco removido e arquivo apagado.' : 'Disco removido (arquivo mantido).');
+  }
+
+  // nics
+  let newNic = $state(null);
+  function startAddNic() {
+    newNic = { network: opts?.networks.find((n) => n.active)?.name ?? 'default', model: 'virtio' };
+  }
+  const addNic = () => run(async () => { await hwApi.addNic(connId, uuid, newNic); newNic = null; }, 'Placa de rede adicionada.');
+  async function removeNic(n) {
+    if (await confirmAsk(`Remover a placa de rede?`, `${n.model ?? ''} ${n.mac} (${n.source ?? n.kind})`, { danger: true, confirmLabel: 'Remover' }))
+      run(() => hwApi.removeNic(connId, uuid, n.mac), 'Placa de rede removida.');
+  }
+  const toggleLink = (n) => run(() => hwApi.setNicLink(connId, uuid, n.mac, !n.link_up), n.link_up ? 'Cabo desconectado.' : 'Cabo conectado.');
+
+  const pct = (d) => (d.capacity_bytes ? Math.min(100, (d.allocation_bytes / d.capacity_bytes) * 100) : 0);
+  let maxMem = $derived(hw ? Math.floor(hw.host_memory_mib / 512) * 512 : 16384);
+</script>
+
+{#if hw}
+  <div class="hw">
+    {#if hw.pending_restart}
+      <div class="notice"><Info size={15} /> Há alterações salvas que só valem depois de desligar e ligar a VM.</div>
+    {/if}
+
+    <section class="card">
+      <header><h3><Cpu size={16} /> Processador e memória</h3>
+        <div class="chips">
+          <span class="chip">{hw.firmware === 'efi' ? 'UEFI' : 'BIOS'}</span>
+          <span class="chip">{hw.machine}</span>
+          {#if hw.cpu_mode}<span class="chip">CPU {hw.cpu_mode}</span>{/if}
+        </div>
+      </header>
+      <div class="grid2">
+        <div class="res">
+          <div class="rhead"><Cpu size={15} /> vCPUs <b>{vcpus}</b></div>
+          <input type="range" min="1" max={hw.host_cpus} bind:value={vcpus} />
+          <small>Host: {hw.host_cpus} CPUs lógicas</small>
+        </div>
+        <div class="res">
+          <div class="rhead"><MemoryStick size={15} /> Memória <b>{fmtMem(memMib * 1024)}</b></div>
+          <input type="range" min="512" max={maxMem} step="256" bind:value={memMib} />
+          <small>Host: {fmtMem(hw.host_memory_mib * 1024)}</small>
+        </div>
+      </div>
+      <footer>
+        {#if running && resDirty}<span class="warn">Vale no próximo boot</span>{/if}
+        <button class="btn ghost sm" disabled={!resDirty || busy} onclick={() => { vcpus = hw.vcpus; memMib = hw.memory_mib; }}><RotateCcw size={14} /> Desfazer</button>
+        <button class="btn primary sm" disabled={!resDirty || busy} onclick={saveRes}><Save size={14} /> Salvar</button>
+      </footer>
+    </section>
+
+    <section class="card">
+      <header><h3><ListOrdered size={16} /> Ordem de boot</h3>
+        <label class="mini"><input type="checkbox" bind:checked={bootMenu} onchange={() => (bootDirty = true)} /> Menu de boot</label>
+      </header>
+      <ol class="boot">
+        {#each boot as b, i (b.key)}
+          <li class:off={!b.on}>
+            <input type="checkbox" bind:checked={b.on} onchange={() => (bootDirty = true)} />
+            <span class="idx">{b.on ? boot.slice(0, i + 1).filter((x) => x.on).length : '–'}</span>
+            <span class="ic">{#if b.kind === 'cdrom'}<Disc size={15} />{:else if b.kind === 'nic'}<Network size={15} />{:else}<HardDrive size={15} />{/if}</span>
+            <div class="bl"><b>{b.label}</b><span>{b.sub}</span></div>
+            <button class="icon" disabled={i === 0} onclick={() => move(i, -1)} title="Subir"><ChevronUp size={16} /></button>
+            <button class="icon" disabled={i === boot.length - 1} onclick={() => move(i, 1)} title="Descer"><ChevronDown size={16} /></button>
+          </li>
+        {/each}
+      </ol>
+      <footer>
+        <button class="btn ghost sm" disabled={!bootDirty || busy} onclick={load}><RotateCcw size={14} /> Desfazer</button>
+        <button class="btn primary sm" disabled={!bootDirty || busy} onclick={saveBoot}><Save size={14} /> Salvar</button>
+      </footer>
+    </section>
+
+    <section class="card">
+      <header><h3><HardDrive size={16} /> Discos</h3>
+        <button class="btn sm" disabled={busy || !!newDisk} onclick={startAddDisk}><Plus size={14} /> Adicionar disco</button>
+      </header>
+      {#each hw.disks.filter((d) => d.device === 'disk') as d (d.target)}
+        <div class="row">
+          <div class="dev"><b>{d.target}</b><span>{d.bus.toUpperCase()} · {d.format ?? '?'}</span></div>
+          <div class="fill">
+            <div class="file" title={d.source}>{d.source?.split('/').pop() ?? '—'}</div>
+            {#if d.capacity_bytes}
+              <div class="bar"><i style="width:{pct(d)}%"></i></div>
+              <small>{fmtMem(d.allocation_bytes / 1024)} usados no host · {fmtMem(d.capacity_bytes / 1024)} de capacidade</small>
+            {/if}
+          </div>
+          <button class="btn ghost sm" disabled={busy || !d.capacity_bytes} onclick={() => resize(d)}><Expand size={14} /> Expandir</button>
+          <button class="btn ghost sm danger" disabled={busy} onclick={() => removeDisk(d)} title="Remover"><Trash2 size={14} /></button>
+        </div>
+      {/each}
+      {#if newDisk}
+        <div class="form">
+          <label>Tamanho (GiB)<input type="number" min="1" bind:value={newDisk.size_gib} /></label>
+          <label>Pool<select bind:value={newDisk.pool}>
+            {#each opts?.pools ?? [] as p}<option value={p.name} disabled={!p.active}>{p.name} — {fmtMem(p.available_bytes / 1024)} livres</option>{/each}
+          </select></label>
+          <label>Barramento<select bind:value={newDisk.bus}>
+            <option value="virtio">VirtIO (rápido)</option><option value="sata">SATA (compatível)</option><option value="scsi">SCSI</option>
+          </select></label>
+          <div class="fbtn">
+            <button class="btn ghost sm" onclick={() => (newDisk = null)}>Cancelar</button>
+            <button class="btn primary sm" disabled={busy || !newDisk.size_gib} onclick={addDisk}>Criar e anexar</button>
+          </div>
+        </div>
+      {/if}
+    </section>
+
+    <section class="card">
+      <header><h3><Network size={16} /> Rede</h3>
+        <button class="btn sm" disabled={busy || !!newNic} onclick={startAddNic}><Plus size={14} /> Adicionar placa</button>
+      </header>
+      {#each hw.nics as n (n.mac)}
+        <div class="row">
+          <div class="dev"><b>{n.model ?? 'nic'}</b><span>{n.kind}</span></div>
+          <div class="fill">
+            <div class="file">{n.source ?? '—'}</div>
+            <small class="mono">{n.mac}</small>
+          </div>
+          <label class="tg" title={n.link_up ? 'Cabo conectado' : 'Cabo desconectado'}>
+            <input type="checkbox" checked={n.link_up} disabled={busy} onchange={() => toggleLink(n)} /><span class="sw"></span>
+            <span class="tl">{n.link_up ? 'Conectado' : 'Desconectado'}</span>
+          </label>
+          <button class="btn ghost sm danger" disabled={busy} onclick={() => removeNic(n)} title="Remover"><Trash2 size={14} /></button>
+        </div>
+      {:else}
+        <p class="empty">Sem placas de rede.</p>
+      {/each}
+      {#if newNic}
+        <div class="form">
+          <label>Rede<select bind:value={newNic.network}>
+            {#each opts?.networks ?? [] as nw}<option value={nw.name} disabled={!nw.active}>{nw.name}{nw.active ? '' : ' (parada)'}</option>{/each}
+          </select></label>
+          <label>Modelo<select bind:value={newNic.model}>
+            <option value="virtio">VirtIO (rápido)</option><option value="e1000e">Intel e1000e (compatível)</option><option value="rtl8139">Realtek 8139 (legado)</option>
+          </select></label>
+          <div class="fbtn">
+            <button class="btn ghost sm" onclick={() => (newNic = null)}>Cancelar</button>
+            <button class="btn primary sm" disabled={busy} onclick={addNic}>Adicionar</button>
+          </div>
+        </div>
+      {/if}
+    </section>
+  </div>
+{/if}
+
+<style>
+  .hw { display: flex; flex-direction: column; gap: 16px; padding-bottom: 8px; }
+  .notice { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; font-size: 13px;
+    background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
+  .chips { display: flex; gap: 6px; }
+  .chip { font-size: 11px; padding: 3px 8px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .res { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: var(--surface-2); }
+  .rhead { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-2); }
+  .rhead b { margin-left: auto; color: var(--text); font-size: 15px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  small { font-size: 11.5px; color: var(--text-3); }
+  footer { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 14px; }
+  .warn { font-size: 12px; color: var(--warn); margin-right: auto; }
+  .mini { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
+  .boot { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .boot li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+  .boot li.off { opacity: .55; }
+  .idx { width: 18px; text-align: center; font-weight: 600; color: var(--accent); font-size: 13px; }
+  .ic { color: var(--text-2); display: flex; }
+  .bl { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .bl b { font-size: 13.5px; } .bl span { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon { background: none; border: 0; color: var(--text-2); cursor: pointer; padding: 4px; border-radius: 6px; display: flex; }
+  .icon:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+  .icon:disabled { opacity: .3; cursor: default; }
+  .row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--border); }
+  .row:first-of-type { border-top: 0; }
+  .dev { width: 90px; display: flex; flex-direction: column; }
+  .dev b { font-size: 13.5px; font-family: ui-monospace, monospace; } .dev span { font-size: 11px; color: var(--text-3); }
+  .fill { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .file { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mono { font-family: ui-monospace, monospace; }
+  .bar { height: 5px; border-radius: 9px; background: var(--surface-3); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  .form { display: grid; grid-template-columns: 140px 1fr 1fr; gap: 10px; align-items: end; margin-top: 10px; padding: 14px; border-radius: 12px;
+    border: 1px dashed var(--border-strong); }
+  .form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-2); }
+  .fbtn { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+  select { background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; padding: 8px 10px; font: inherit; }
+  .tg { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .tg input { display: none; }
+  .tl { font-size: 12px; color: var(--text-2); width: 86px; }
+  .sw { width: 34px; height: 20px; border-radius: 99px; background: var(--surface-3); position: relative; flex-shrink: 0; transition: .2s; }
+  .sw::before { content: ''; position: absolute; width: 14px; height: 14px; top: 3px; left: 3px; border-radius: 50%; background: #fff; transition: .2s; }
+  .tg input:checked + .sw { background: var(--ok); }
+  .tg input:checked + .sw::before { transform: translateX(14px); }
+  .empty { color: var(--text-3); font-size: 13px; margin: 0; }
+</style>

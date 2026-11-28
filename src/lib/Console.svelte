@@ -1,4 +1,5 @@
 <script>
+  import { ask } from './dialog.svelte.js';
   import { untrack } from 'svelte';
   import RFB from '@novnc/novnc';
   import { SpiceMainConn, sendCtrlAltDel } from '../vendor/spice-html5/main.js';
@@ -45,9 +46,9 @@
       if (!e.detail.clean) error = 'Conexão VNC perdida';
       client = null;
     });
-    rfb.addEventListener('credentialsrequired', () => {
-      const p = prompt('Senha VNC');
-      if (p != null) rfb.sendCredentials({ password: p });
+    rfb.addEventListener('credentialsrequired', async () => {
+      const r = await ask({ title: 'Senha VNC', input: { label: 'Senha', type: 'password' }, confirmLabel: 'Conectar' });
+      if (r) rfb.sendCredentials({ password: r.value });
     });
     client = { kind: 'vnc', obj: rfb };
   }

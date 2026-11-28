@@ -1,0 +1,538 @@
+//! Hardware view & editing (phase 3): CPU/memory, boot order, disks, NICs.
+//!
+//! Persistent changes are made by editing the *inactive* XML as a tree (xmltree) and
+//! redefining the domain; hot-pluggable changes (disks, NICs) also go to the live VM.
+
+use serde::{Deserialize, Serialize};
+use tauri::State;
+use virt::connect::Connect;
+use virt::domain::Domain;
+use virt::storage_pool::StoragePool;
+use virt::storage_vol::StorageVol;
+use virt::sys;
+use xmltree::{Element, XMLNode};
+
+use crate::libvirt::{lookup, AppState, CmdResult};
+
+fn e(err: virt::error::Error) -> String {
+    err.to_string()
+}
+
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('\'', "&apos;")
+}
+
+// ---------------------------------------------------------------- read model
+
+#[derive(Serialize)]
+pub struct Disk {
+    target: String,
+    bus: String,
+    device: String,
+    source: Option<String>,
+    format: Option<String>,
+    boot_order: Option<u32>,
+    capacity_bytes: Option<u64>,
+    allocation_bytes: Option<u64>,
+}
+
+#[derive(Serialize)]
+pub struct Nic {
+    mac: String,
+    kind: String,
+    source: Option<String>,
+    model: Option<String>,
+    link_up: bool,
+    boot_order: Option<u32>,
+}
+
+#[derive(Serialize)]
+pub struct Hardware {
+    vcpus: u32,
+    memory_mib: u64,
+    firmware: String,
+    machine: String,
+    cpu_mode: Option<String>,
+    boot_menu: bool,
+    disks: Vec<Disk>,
+    nics: Vec<Nic>,
+    host_cpus: u32,
+    host_memory_mib: u64,
+    /// changes saved to config that differ from the running VM
+    pending_restart: bool,
+}
+
+fn to_mib(n: &roxmltree::Node) -> u64 {
+    let v: u64 = n.text().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+    match n.attribute("unit").unwrap_or("KiB") {
+        "b" | "bytes" => v / 1024 / 1024,
+        "KB" => v * 1000 / 1024 / 1024,
+        "k" | "KiB" => v / 1024,
+        "MB" => v * 1_000_000 / 1024 / 1024,
+        "M" | "MiB" => v,
+        "GB" => v * 1_000_000_000 / 1024 / 1024,
+        "G" | "GiB" => v * 1024,
+        _ => v / 1024,
+    }
+}
+
+fn child<'a>(n: &roxmltree::Node<'a, 'a>, tag: &str) -> Option<roxmltree::Node<'a, 'a>> {
+    n.children().find(|c| c.has_tag_name(tag))
+}
+
+fn boot_of(n: &roxmltree::Node) -> Option<u32> {
+    child(n, "boot").and_then(|b| b.attribute("order")).and_then(|o| o.parse().ok())
+}
+
+fn parse_hw(xml: &str) -> CmdResult<(u32, u64, String, String, Option<String>, bool, Vec<Disk>, Vec<Nic>)> {
+    let doc = roxmltree::Document::parse(xml).map_err(|x| x.to_string())?;
+    let root = doc.root_element();
+    let vcpus = child(&root, "vcpu").and_then(|v| v.text()).and_then(|t| t.trim().parse().ok()).unwrap_or(1);
+    let memory_mib = child(&root, "memory").map(|m| to_mib(&m)).unwrap_or(0);
+    let os = child(&root, "os");
+    let firmware = match os {
+        Some(o) if o.attribute("firmware") == Some("efi") || child(&o, "loader").map(|l| l.attribute("type") == Some("pflash")).unwrap_or(false) => "efi",
+        _ => "bios",
+    }
+    .to_string();
+    let machine = os.and_then(|o| child(&o, "type")).and_then(|t| t.attribute("machine")).unwrap_or("").to_string();
+    let boot_menu = os.and_then(|o| child(&o, "bootmenu")).map(|b| b.attribute("enable") == Some("yes")).unwrap_or(false);
+    let cpu_mode = child(&root, "cpu").and_then(|c| c.attribute("mode")).map(String::from);
+
+    let devices = child(&root, "devices").ok_or("XML sem <devices>")?;
+    let disks = devices
+        .children()
+        .filter(|n| n.has_tag_name("disk"))
+        .filter_map(|d| {
+            let t = child(&d, "target")?;
+            Some(Disk {
+                target: t.attribute("dev")?.into(),
+                bus: t.attribute("bus").unwrap_or("").into(),
+                device: d.attribute("device").unwrap_or("disk").into(),
+                source: child(&d, "source").and_then(|s| s.attribute("file").or(s.attribute("dev")).or(s.attribute("volume"))).map(String::from),
+                format: child(&d, "driver").and_then(|s| s.attribute("type")).map(String::from),
+                boot_order: boot_of(&d),
+                capacity_bytes: None,
+                allocation_bytes: None,
+            })
+        })
+        .collect();
+    let nics = devices
+        .children()
+        .filter(|n| n.has_tag_name("interface"))
+        .map(|i| Nic {
+            mac: child(&i, "mac").and_then(|m| m.attribute("address")).unwrap_or("").into(),
+            kind: i.attribute("type").unwrap_or("").into(),
+            source: child(&i, "source").and_then(|s| s.attribute("network").or(s.attribute("bridge")).or(s.attribute("dev"))).map(String::from),
+            model: child(&i, "model").and_then(|m| m.attribute("type")).map(String::from),
+            link_up: child(&i, "link").map(|l| l.attribute("state") != Some("down")).unwrap_or(true),
+            boot_order: boot_of(&i),
+        })
+        .collect();
+    Ok((vcpus, memory_mib, firmware, machine, cpu_mode, boot_menu, disks, nics))
+}
+
+#[tauri::command]
+pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: String) -> CmdResult<Hardware> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<Hardware> {
+        let d = lookup(&c, &uuid)?;
+        let inactive = d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?;
+        let (vcpus, memory_mib, firmware, machine, cpu_mode, boot_menu, mut disks, nics) = parse_hw(&inactive)?;
+        for dk in disks.iter_mut().filter(|d| d.device == "disk") {
+            if let Ok(bi) = d.get_block_info(&dk.target, 0) {
+                dk.capacity_bytes = Some(bi.capacity);
+                dk.allocation_bytes = Some(bi.allocation);
+            }
+        }
+        let pending_restart = d.is_active().unwrap_or(false) && {
+            let live = d.get_xml_desc(0).map_err(e)?;
+            let (lv, lm, ..) = parse_hw(&live)?;
+            lv != vcpus || lm != memory_mib
+        };
+        let ni = c.get_node_info().map_err(e)?;
+        Ok(Hardware {
+            vcpus, memory_mib, firmware, machine, cpu_mode, boot_menu, disks, nics,
+            host_cpus: ni.cpus,
+            host_memory_mib: ni.memory / 1024,
+            pending_restart,
+        })
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+// ---------------------------------------------------------------- xml editing
+
+fn load_tree(d: &Domain) -> CmdResult<Element> {
+    let xml = d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE | sys::VIR_DOMAIN_XML_SECURE).map_err(e)?;
+    Element::parse(xml.as_bytes()).map_err(|x| x.to_string())
+}
+
+fn save_tree(c: &Connect, root: &Element) -> CmdResult<()> {
+    let mut buf = Vec::new();
+    root.write_with_config(&mut buf, xmltree::EmitterConfig::new().perform_indent(true).write_document_declaration(false))
+        .map_err(|x| x.to_string())?;
+    let xml = String::from_utf8(buf).map_err(|x| x.to_string())?;
+    Domain::define_xml(c, &xml).map(|_| ()).map_err(e)
+}
+
+fn elem(name: &str, attrs: &[(&str, &str)], text: Option<&str>) -> Element {
+    let mut el = Element::new(name);
+    for (k, v) in attrs {
+        el.attributes.insert((*k).into(), (*v).into());
+    }
+    if let Some(t) = text {
+        el.children.push(XMLNode::Text(t.into()));
+    }
+    el
+}
+
+fn set_text(el: &mut Element, text: &str) {
+    el.children.retain(|n| !matches!(n, XMLNode::Text(_)));
+    el.children.push(XMLNode::Text(text.into()));
+}
+
+fn remove_children(el: &mut Element, name: &str) {
+    el.children.retain(|n| !matches!(n, XMLNode::Element(c) if c.name == name));
+}
+
+/// CPU count and memory, saved to the persistent config (applies on next boot).
+pub fn apply_resources(root: &mut Element, vcpus: u32, memory_mib: u64) {
+    let v = vcpus.to_string();
+    match root.get_mut_child("vcpu") {
+        Some(el) => {
+            el.attributes.remove("current");
+            set_text(el, &v);
+        }
+        None => root.children.push(XMLNode::Element(elem("vcpu", &[("placement", "static")], Some(&v)))),
+    }
+    let kib = (memory_mib * 1024).to_string();
+    for tag in ["memory", "currentMemory"] {
+        match root.get_mut_child(tag) {
+            Some(el) => {
+                el.attributes.insert("unit".into(), "KiB".into());
+                set_text(el, &kib);
+            }
+            None => root.children.push(XMLNode::Element(elem(tag, &[("unit", "KiB")], Some(&kib)))),
+        }
+    }
+    // keep an explicit topology consistent with the new count
+    if let Some(cpu) = root.get_mut_child("cpu") {
+        if let Some(t) = cpu.get_mut_child("topology") {
+            t.attributes.insert("sockets".into(), "1".into());
+            t.attributes.insert("dies".into(), "1".into());
+            t.attributes.insert("cores".into(), v.clone());
+            t.attributes.insert("threads".into(), "1".into());
+        }
+    }
+}
+
+/// Boot order as a list of "disk:<target>" / "nic:<mac>" (first boots first).
+pub fn apply_boot_order(root: &mut Element, order: &[String], menu: bool) -> CmdResult<()> {
+    if let Some(os) = root.get_mut_child("os") {
+        // per-device <boot order> and <os><boot dev> are mutually exclusive
+        remove_children(os, "boot");
+        remove_children(os, "bootmenu");
+        if menu {
+            os.children.push(XMLNode::Element(elem("bootmenu", &[("enable", "yes"), ("timeout", "3000")], None)));
+        }
+    }
+    let devices = root.get_mut_child("devices").ok_or("XML sem <devices>")?;
+    for dev in devices.children.iter_mut() {
+        let XMLNode::Element(d) = dev else { continue };
+        if d.name != "disk" && d.name != "interface" {
+            continue;
+        }
+        remove_children(d, "boot");
+        let key = if d.name == "disk" {
+            d.get_child("target").and_then(|t| t.attributes.get("dev")).map(|t| format!("disk:{t}"))
+        } else {
+            d.get_child("mac").and_then(|m| m.attributes.get("address")).map(|m| format!("nic:{m}"))
+        };
+        if let Some(pos) = key.and_then(|k| order.iter().position(|o| *o == k)) {
+            d.children.push(XMLNode::Element(elem("boot", &[("order", &(pos + 1).to_string())], None)));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct Resources {
+    vcpus: u32,
+    memory_mib: u64,
+}
+
+#[tauri::command]
+pub async fn set_resources(state: State<'_, AppState>, conn_id: String, uuid: String, res: Resources) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        if res.vcpus == 0 || res.memory_mib < 128 {
+            return Err("valores inválidos".into());
+        }
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_resources(&mut root, res.vcpus, res.memory_mib);
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_boot_order(state: State<'_, AppState>, conn_id: String, uuid: String, order: Vec<String>, menu: bool) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_boot_order(&mut root, &order, menu)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+// ---------------------------------------------------------------- hotplug
+
+fn affect(d: &Domain) -> u32 {
+    let mut f = sys::VIR_DOMAIN_AFFECT_CONFIG;
+    if d.is_active().unwrap_or(false) {
+        f |= sys::VIR_DOMAIN_AFFECT_LIVE;
+    }
+    f
+}
+
+fn next_target(xml: &str, prefix: &str) -> CmdResult<String> {
+    let doc = roxmltree::Document::parse(xml).map_err(|x| x.to_string())?;
+    let used: Vec<String> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("target") && n.parent().map(|p| p.has_tag_name("disk")).unwrap_or(false))
+        .filter_map(|t| t.attribute("dev").map(String::from))
+        .collect();
+    (b'a'..=b'z')
+        .map(|ch| format!("{prefix}{}", ch as char))
+        .find(|t| !used.contains(t))
+        .ok_or_else(|| "sem nomes de dispositivo livres".into())
+}
+
+#[derive(Deserialize)]
+pub struct NewDisk {
+    size_gib: u64,
+    pool: String,
+    bus: String, // virtio | sata | scsi
+}
+
+#[tauri::command]
+pub async fn add_disk(state: State<'_, AppState>, conn_id: String, uuid: String, disk: NewDisk) -> CmdResult<String> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<String> {
+        let d = lookup(&c, &uuid)?;
+        let prefix = if disk.bus == "virtio" { "vd" } else { "sd" };
+        let target = next_target(&d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?, prefix)?;
+        let name = d.get_name().map_err(e)?;
+        let pool = StoragePool::lookup_by_name(&c, &disk.pool).map_err(e)?;
+        let vol_xml = format!(
+            "<volume><name>{}-{target}.qcow2</name><capacity unit='GiB'>{}</capacity><target><format type='qcow2'/></target></volume>",
+            esc(&name),
+            disk.size_gib
+        );
+        let vol = StorageVol::create_xml(&pool, &vol_xml, 0).map_err(e)?;
+        let path = vol.get_path().map_err(e)?;
+        let dev = format!(
+            "<disk type='file' device='disk'><driver name='qemu' type='qcow2' discard='unmap'/><source file='{}'/><target dev='{target}' bus='{}'/></disk>",
+            esc(&path),
+            esc(&disk.bus)
+        );
+        if let Err(err) = d.attach_device_flags(&dev, affect(&d)) {
+            let _ = vol.delete(0);
+            return Err(e(err));
+        }
+        Ok(target)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[tauri::command]
+pub async fn remove_disk(state: State<'_, AppState>, conn_id: String, uuid: String, target: String, delete_file: bool) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let xml = d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?;
+        let (.., disks, _) = parse_hw(&xml)?;
+        let dk = disks.iter().find(|x| x.target == target).ok_or("disco não encontrado")?;
+        let mut dev = format!("<disk type='file' device='{}'>", esc(&dk.device));
+        if let Some(s) = &dk.source {
+            dev += &format!("<source file='{}'/>", esc(s));
+        }
+        dev += &format!("<target dev='{}' bus='{}'/></disk>", esc(&dk.target), esc(&dk.bus));
+        d.detach_device_flags(&dev, affect(&d)).map_err(e)?;
+        if delete_file {
+            if let Some(src) = &dk.source {
+                StorageVol::lookup_by_path(&c, src)
+                    .and_then(|v| v.delete(0))
+                    .map_err(|err| format!("disco removido da VM, mas o arquivo não foi apagado: {err}"))?;
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[tauri::command]
+pub async fn resize_disk(state: State<'_, AppState>, conn_id: String, uuid: String, target: String, size_gib: u64) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let bytes = size_gib * (1 << 30);
+        let cur = d.get_block_info(&target, 0).map_err(e)?.capacity;
+        if bytes < cur {
+            return Err("reduzir disco não é suportado (risco de perda de dados)".into());
+        }
+        if d.is_active().unwrap_or(false) {
+            d.block_resize(&target, bytes, sys::VIR_DOMAIN_BLOCK_RESIZE_BYTES).map(|_| ()).map_err(e)
+        } else {
+            let xml = d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?;
+            let (.., disks, _) = parse_hw(&xml)?;
+            let src = disks.iter().find(|x| x.target == target).and_then(|x| x.source.clone()).ok_or("disco sem arquivo")?;
+            StorageVol::lookup_by_path(&c, &src)
+                .map_err(|err| format!("o arquivo não pertence a um storage pool: {err}"))?
+                .resize(bytes, 0)
+                .map(|_| ())
+                .map_err(e)
+        }
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[derive(Deserialize)]
+pub struct NewNic {
+    network: String,
+    model: String,
+}
+
+#[tauri::command]
+pub async fn add_nic(state: State<'_, AppState>, conn_id: String, uuid: String, nic: NewNic) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let dev = format!(
+            "<interface type='network'><source network='{}'/><model type='{}'/></interface>",
+            esc(&nic.network),
+            esc(&nic.model)
+        );
+        d.attach_device_flags(&dev, affect(&d)).map(|_| ()).map_err(e)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+fn nic_xml(xml: &str, mac: &str) -> CmdResult<(String, String)> {
+    let doc = roxmltree::Document::parse(xml).map_err(|x| x.to_string())?;
+    let n = doc
+        .descendants()
+        .find(|n| n.has_tag_name("interface") && child(n, "mac").and_then(|m| m.attribute("address")) == Some(mac))
+        .ok_or("placa de rede não encontrada")?;
+    Ok((xml[n.range()].to_string(), n.attribute("type").unwrap_or("network").to_string()))
+}
+
+#[tauri::command]
+pub async fn remove_nic(state: State<'_, AppState>, conn_id: String, uuid: String, mac: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let (dev, _) = nic_xml(&d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?, &mac)?;
+        d.detach_device_flags(&dev, affect(&d)).map(|_| ()).map_err(e)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+/// Plug/unplug the virtual cable without removing the NIC.
+#[tauri::command]
+pub async fn set_nic_link(state: State<'_, AppState>, conn_id: String, uuid: String, mac: String, up: bool) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let xml = d.get_xml_desc(if d.is_active().unwrap_or(false) { 0 } else { sys::VIR_DOMAIN_XML_INACTIVE }).map_err(e)?;
+        let (dev, _) = nic_xml(&xml, &mac)?;
+        let mut el = Element::parse(dev.as_bytes()).map_err(|x| x.to_string())?;
+        remove_children(&mut el, "link");
+        el.children.push(XMLNode::Element(elem("link", &[("state", if up { "up" } else { "down" })], None)));
+        // live-only elements libvirt rejects on update
+        remove_children(&mut el, "alias");
+        remove_children(&mut el, "target");
+        let mut buf = Vec::new();
+        el.write_with_config(&mut buf, xmltree::EmitterConfig::new().write_document_declaration(false)).map_err(|x| x.to_string())?;
+        d.update_device_flags(&String::from_utf8_lossy(&buf), affect(&d)).map(|_| ()).map_err(e)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const XML: &str = r#"<domain type='kvm'>
+  <name>t</name>
+  <metadata><libosinfo:libosinfo xmlns:libosinfo="http://libosinfo.org/xmlns/libvirt/domain/1.0"><libosinfo:os id="http://ubuntu.com/ubuntu/26.04"/></libosinfo:libosinfo></metadata>
+  <memory unit='KiB'>4194304</memory>
+  <currentMemory unit='KiB'>4194304</currentMemory>
+  <vcpu placement='static' current='1'>2</vcpu>
+  <os firmware='efi'><type arch='x86_64' machine='pc-q35-8.2'>hvm</type><boot dev='hd'/></os>
+  <devices>
+    <disk type='file' device='disk'><source file='/a.qcow2'/><target dev='vda' bus='virtio'/><boot order='2'/></disk>
+    <disk type='file' device='cdrom'><target dev='sda' bus='sata'/><boot order='1'/></disk>
+    <interface type='network'><mac address='52:54:00:aa:bb:cc'/><source network='default'/><model type='virtio'/></interface>
+  </devices>
+</domain>"#;
+
+    fn roundtrip(root: &Element) -> String {
+        let mut buf = Vec::new();
+        root.write_with_config(&mut buf, xmltree::EmitterConfig::new().write_document_declaration(false)).unwrap();
+        String::from_utf8(buf).unwrap()
+    }
+
+    #[test]
+    fn parse_model() {
+        let (v, m, fw, _, _, _, disks, nics) = parse_hw(XML).unwrap();
+        assert_eq!((v, m, fw.as_str()), (2, 4096, "efi"));
+        assert_eq!(disks.len(), 2);
+        assert_eq!(disks[1].boot_order, Some(1));
+        assert_eq!(nics[0].mac, "52:54:00:aa:bb:cc");
+    }
+
+    #[test]
+    fn resources_and_boot() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_resources(&mut root, 4, 8192);
+        apply_boot_order(&mut root, &["disk:vda".into(), "nic:52:54:00:aa:bb:cc".into()], true).unwrap();
+        let out = roundtrip(&root);
+        let (v, m, .., disks, nics) = parse_hw(&out).unwrap();
+        assert_eq!((v, m), (4, 8192));
+        assert_eq!(disks[0].boot_order, Some(1));
+        assert_eq!(disks[1].boot_order, None);
+        assert_eq!(nics[0].boot_order, Some(2));
+        assert!(!out.contains("<boot dev"));
+        assert!(!out.contains("current="));
+        assert!(out.contains("bootmenu"));
+        assert!(out.contains("libosinfo:os"), "namespaced metadata must survive: {out}");
+        roxmltree::Document::parse(&out).expect("well-formed");
+    }
+
+    /// APUAMA_REAL_XML=in.xml APUAMA_XML_OUT=dir cargo test -- --ignored real_xml
+    #[test]
+    #[ignore]
+    fn real_xml_roundtrip() {
+        let xml = std::fs::read_to_string(std::env::var("APUAMA_REAL_XML").unwrap()).unwrap();
+        let mut root = Element::parse(xml.as_bytes()).unwrap();
+        apply_resources(&mut root, 3, 6144);
+        apply_boot_order(&mut root, &["disk:vda".into()], false).unwrap();
+        let mut buf = Vec::new();
+        root.write_with_config(&mut buf, xmltree::EmitterConfig::new().perform_indent(true).write_document_declaration(false)).unwrap();
+        std::fs::write(format!("{}/roundtrip.xml", std::env::var("APUAMA_XML_OUT").unwrap()), buf).unwrap();
+    }
+}

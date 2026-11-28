@@ -1,5 +1,6 @@
 <script>
-  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2 } from '@lucide/svelte';
+  import { confirmAsk } from './dialog.svelte.js';
+  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2, ServerCog } from '@lucide/svelte';
   import { app, fmtMem, act } from './store.svelte.js';
   import Sparkline from './Sparkline.svelte';
   import StatePill from './StatePill.svelte';
@@ -8,6 +9,7 @@
   import XmlEditor from './XmlEditor.svelte';
   import MediaCard from './MediaCard.svelte';
   import GuestCard from './GuestCard.svelte';
+  import HardwareTab from './HardwareTab.svelte';
   let { connId, dom } = $props();
 
   let hist = $derived(app.history[`${connId}|${dom.uuid}`] ?? { cpu: [], mem: [] });
@@ -15,10 +17,10 @@
   let on = $derived(dom.state === 'running');
   let memUsed = $derived(dom.used_mem_kib ?? dom.mem_kib);
 
-  const tabs = [['overview', 'Visão geral', LayoutGrid], ['console', 'Console', Monitor], ['xml', 'XML', FileCode]];
+  const tabs = [['overview', 'Visão geral', LayoutGrid], ['console', 'Console', Monitor], ['hardware', 'Hardware', ServerCog], ['xml', 'XML', FileCode]];
 
-  function undefine() {
-    if (confirm(`Remover a definição de "${dom.name}"? Os discos NÃO serão apagados.`)) {
+  async function undefine() {
+    if (await confirmAsk(`Remover "${dom.name}"?`, 'A definição da VM será apagada. Os arquivos de disco NÃO serão apagados.', { danger: true, confirmLabel: 'Remover VM' })) {
       act(connId, dom.uuid, 'undefine');
       app.selected = null;
     }
@@ -81,6 +83,8 @@
       {/if}
     {:else if app.tab === 'console'}
       <Console {connId} {dom} />
+    {:else if app.tab === 'hardware'}
+      <HardwareTab {connId} {dom} />
     {:else}
       <XmlEditor {connId} {dom} />
     {/if}

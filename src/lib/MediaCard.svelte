@@ -1,4 +1,5 @@
 <script>
+  import { ask } from './dialog.svelte.js';
   import { untrack } from 'svelte';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { Disc, Eject, FolderOpen } from '@lucide/svelte';
@@ -34,7 +35,7 @@
     if (local) {
       path = await openDialog({ multiple: false, filters: [{ name: 'Imagem', extensions: m.device === 'floppy' ? ['img', 'flp'] : ['iso'] }] });
     } else {
-      path = prompt('Caminho da ISO no servidor');
+      path = (await ask({ title: 'Inserir mídia', message: 'Conexão remota: informe o caminho do arquivo no servidor.', input: { label: 'Caminho' }, confirmLabel: 'Inserir' }))?.value;
     }
     if (path) change(m.target, path);
   }

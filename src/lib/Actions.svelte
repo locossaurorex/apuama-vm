@@ -1,11 +1,15 @@
 <script>
-  import { Play, Pause, Power, RotateCcw, Zap } from '@lucide/svelte';
+  import { confirmAsk } from './dialog.svelte.js';
+  import { Play, Pause, Power, RotateCcw, RefreshCcwDot, Zap } from '@lucide/svelte';
   import { act, app } from './store.svelte.js';
   let { connId, dom } = $props();
   let busy = $derived(app.busy[dom.uuid]);
   const run = (a) => act(connId, dom.uuid, a);
-  function forceOff() {
-    if (confirm(`Forçar o desligamento de "${dom.name}"? Equivale a tirar da tomada.`)) run('force-off');
+  async function reset() {
+    if (await confirmAsk(`Reset forçado em "${dom.name}"?`, 'Equivale a apertar o botão reset do gabinete: dados não salvos no convidado serão perdidos.', { danger: true, confirmLabel: 'Reset' })) run('reset');
+  }
+  async function forceOff() {
+    if (await confirmAsk(`Forçar desligamento de "${dom.name}"?`, 'Equivale a tirar da tomada: dados não salvos no convidado serão perdidos.', { danger: true, confirmLabel: 'Forçar desligamento' })) run('force-off');
   }
 </script>
 
@@ -17,6 +21,7 @@
   {:else}
     <button class="btn" disabled={!!busy} onclick={() => run('pause')} title="Pausar"><Pause size={16} /></button>
     <button class="btn" disabled={!!busy} onclick={() => run('reboot')} title="Reiniciar"><RotateCcw size={16} /></button>
+    <button class="btn" disabled={!!busy} onclick={reset} title="Reset forçado"><RefreshCcwDot size={16} /></button>
     <button class="btn" disabled={!!busy} onclick={() => run('shutdown')}><Power size={16} /> Desligar</button>
   {/if}
   {#if dom.state !== 'shutoff'}

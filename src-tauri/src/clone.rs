@@ -47,7 +47,7 @@ fn clone_xml(root: &mut Element, name: &str, new_paths: &HashMap<String, String>
     if let Some(n) = root.get_mut_child("name") {
         n.children = vec![XMLNode::Text(name.into())];
     }
-    // libvirt regenerates the NVRAM from the firmware template for the new name
+    // shortcut: fresh NVRAM from the template loses the source boot entries; copy the vars file if a guest without \EFI\BOOT fallback fails to boot
     if let Some(os) = root.get_mut_child("os") {
         os.children.retain(|n| !matches!(n, XMLNode::Element(c) if c.name == "nvram"));
     }

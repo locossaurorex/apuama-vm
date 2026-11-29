@@ -1,8 +1,9 @@
 <script>
   import { t } from './i18n.svelte.js';
-  import { confirmAsk } from './dialog.svelte.js';
-  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2, ServerCog, History } from '@lucide/svelte';
-  import { app, fmtMem, act } from './store.svelte.js';
+  import { confirmAsk, ask } from './dialog.svelte.js';
+  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2, ServerCog, History, Copy } from '@lucide/svelte';
+  import { app, fmtMem, act, refresh, toast, friendlyError } from './store.svelte.js';
+  import { api } from './api.js';
   import Sparkline from './Sparkline.svelte';
   import StatePill from './StatePill.svelte';
   import Actions from './Actions.svelte';
@@ -25,6 +26,25 @@
     if (await confirmAsk(t('vm.removeTitle', { name: dom.name }), t('vm.removeMsg'), { danger: true, confirmLabel: t('vm.remove') })) {
       act(connId, dom.uuid, 'undefine');
       app.selected = null;
+    }
+  }
+
+  async function cloneVm() {
+    const r = await ask({ title: t('vm.cloneTitle', { name: dom.name }), message: t('vm.cloneMsg'),
+      input: { label: t('vm.cloneName'), value: `${dom.name}-clone` }, confirmLabel: t('vm.clone') });
+    if (!r?.value) return;
+    const name = r.value.trim();
+    app.busy[dom.uuid] = 'clone';
+    try {
+      const uuid = await api.cloneVm(connId, dom.uuid, name);
+      await refresh(connId);
+      app.selected = { connId, uuid };
+      app.tab = 'overview';
+      toast(t('vm.cloned', { n: name }), 'ok');
+    } catch (e) {
+      toast(friendlyError(String(e)));
+    } finally {
+      delete app.busy[dom.uuid];
     }
   }
 </script>
@@ -80,7 +100,8 @@
 
       {#if dom.state === 'shutoff'}
         <div class="danger-zone">
-          <button class="btn danger ghost" onclick={undefine}><Trash2 size={15} /> {t('vm.remove')}</button>
+          <button class="btn ghost" disabled={!!app.busy[dom.uuid]} onclick={cloneVm}><Copy size={15} /> {app.busy[dom.uuid] === 'clone' ? t('vm.cloning') : t('vm.clone')}</button>
+          <button class="btn danger ghost" disabled={!!app.busy[dom.uuid]} onclick={undefine}><Trash2 size={15} /> {t('vm.remove')}</button>
         </div>
       {/if}
     {:else if app.tab === 'console'}
@@ -115,7 +136,7 @@
   dl { display: grid; grid-template-columns: 180px 1fr; gap: 12px 16px; margin: 0; font-size: 14px; }
   dt { color: var(--text-3); } dd { margin: 0; }
   .mono { font-family: ui-monospace, monospace; font-size: 12.5px; }
-  .danger-zone { display: flex; justify-content: flex-end; }
+  .danger-zone { display: flex; justify-content: flex-end; gap: 8px; }
   .switch { position: relative; display: inline-block; width: 38px; height: 22px; }
   .switch input { opacity: 0; width: 0; height: 0; }
   .switch span { position: absolute; inset: 0; background: var(--surface-3); border-radius: 99px; cursor: pointer; transition: .2s; }

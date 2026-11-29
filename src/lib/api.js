@@ -9,6 +9,7 @@ export const api = {
   getXml: (connId, uuid, inactive = true) => invoke('get_xml', { connId, uuid, inactive }),
   defineXml: (connId, xml) => invoke('define_xml', { connId, xml }),
   openConsole: (connId, uuid) => invoke('open_console', { connId, uuid }),
+  cloneVm: (connId, uuid, name) => invoke('clone_vm', { connId, uuid, name }),
 };
 
 export const createApi = {

@@ -1,3 +1,4 @@
+mod clone;
 mod console;
 mod create;
 mod devices;
@@ -22,6 +23,7 @@ pub fn run() {
             libvirt::domain_action,
             libvirt::get_xml,
             libvirt::define_xml,
+            clone::clone_vm,
             console::open_console,
             create::create_options,
             create::create_vm,

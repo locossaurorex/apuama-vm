@@ -32,8 +32,13 @@ impl AppState {
     }
 }
 
-fn e(err: virt::error::Error) -> String {
+pub fn e(err: virt::error::Error) -> String {
     err.to_string()
+}
+
+/// Escape text for libvirt XML (element text and attributes in either quote style).
+pub fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('\'', "&apos;").replace('"', "&quot;")
 }
 
 #[derive(Serialize)]

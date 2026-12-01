@@ -4,7 +4,7 @@ use serde::Serialize;
 use tauri::State;
 use virt::sys;
 
-use crate::libvirt::{lookup, AppState, CmdResult};
+use crate::libvirt::{esc, lookup, AppState, CmdResult};
 
 #[derive(Serialize)]
 pub struct Media {
@@ -44,10 +44,6 @@ pub async fn list_media(state: State<'_, AppState>, conn_id: String, uuid: Strin
             })
         })
         .collect())
-}
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('\'', "&apos;")
 }
 
 /// Rewrite one removable <disk> element keeping everything but its <source>.

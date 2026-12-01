@@ -11,11 +11,7 @@ use tauri::State;
 use virt::domain::Domain;
 use virt::sys;
 
-use crate::libvirt::{lookup, AppState, CmdResult};
-
-fn e(err: virt::error::Error) -> String {
-    err.to_string()
-}
+use crate::libvirt::{e, lookup, AppState, CmdResult};
 
 #[derive(Serialize)]
 pub struct UsbDev {

@@ -8,15 +8,7 @@ use virt::domain::Domain;
 use virt::storage_pool::StoragePool;
 use virt::storage_vol::StorageVol;
 
-use crate::libvirt::{AppState, CmdResult};
-
-fn e(err: virt::error::Error) -> String {
-    err.to_string()
-}
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('\'', "&apos;").replace('"', "&quot;")
-}
+use crate::libvirt::{e, esc, AppState, CmdResult};
 
 #[derive(Serialize)]
 pub struct PoolInfo {
@@ -162,7 +154,7 @@ pub struct VmSpec {
     start: bool,
 }
 
-fn valid_name(n: &str) -> bool {
+pub(crate) fn valid_name(n: &str) -> bool {
     !n.is_empty() && n.len() <= 64 && n.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
 

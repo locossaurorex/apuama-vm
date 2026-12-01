@@ -11,15 +11,8 @@ use virt::storage_vol::StorageVol;
 use virt::sys;
 use xmltree::{Element, XMLNode};
 
-use crate::libvirt::{lookup, AppState, CmdResult};
-
-fn e(err: virt::error::Error) -> String {
-    err.to_string()
-}
-
-fn valid_name(n: &str) -> bool {
-    !n.is_empty() && n.len() <= 64 && n.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
-}
+use crate::create::valid_name;
+use crate::libvirt::{e, lookup, AppState, CmdResult};
 
 fn kids<'a>(el: &'a Element, name: &'a str) -> impl Iterator<Item = &'a Element> + 'a {
     el.children.iter().filter_map(move |n| match n {

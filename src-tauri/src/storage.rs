@@ -7,15 +7,7 @@ use virt::storage_pool::StoragePool;
 use virt::storage_vol::StorageVol;
 use virt::sys;
 
-use crate::libvirt::{AppState, CmdResult};
-
-fn e(err: virt::error::Error) -> String {
-    err.to_string()
-}
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('\'', "&apos;")
-}
+use crate::libvirt::{e, esc, AppState, CmdResult};
 
 fn valid_name(n: &str) -> bool {
     !n.is_empty() && n.len() <= 128 && n.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))

@@ -7,15 +7,7 @@ use tauri::State;
 use virt::network::Network;
 use virt::sys;
 
-use crate::libvirt::{AppState, CmdResult};
-
-fn e(err: virt::error::Error) -> String {
-    err.to_string()
-}
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('\'', "&apos;")
-}
+use crate::libvirt::{e, esc, AppState, CmdResult};
 
 #[derive(Serialize)]
 pub struct Lease {

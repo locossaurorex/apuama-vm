@@ -8,15 +8,7 @@ use virt::domain::Domain;
 use virt::domain_snapshot::DomainSnapshot;
 use virt::sys;
 
-use crate::libvirt::{lookup, AppState, CmdResult};
-
-fn e(err: virt::error::Error) -> String {
-    err.to_string()
-}
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('\'', "&apos;")
-}
+use crate::libvirt::{e, esc, lookup, AppState, CmdResult};
 
 #[derive(Serialize)]
 pub struct Snapshot {

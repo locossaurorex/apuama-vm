@@ -1,7 +1,8 @@
 //! Thin layer over the libvirt API exposed to the UI as Tauri commands.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Instant;
 
 use serde::Serialize;
@@ -30,6 +31,52 @@ impl AppState {
             .cloned()
             .ok_or_else(|| format!("connection not found: {id}"))
     }
+}
+
+/// SSH passwords typed by the user, kept in memory only, keyed by the libvirt URI in use.
+static SECRETS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+
+pub fn secret_for(uri: &str) -> Option<String> {
+    SECRETS.lock().unwrap().get(uri).cloned()
+}
+
+extern "C" {
+    fn strdup(s: *const c_char) -> *mut c_char;
+}
+
+/// libvirt auth callback: answers password/passphrase prompts with the secret passed in `cbdata`.
+// Written against virt::sys because virt 0.4's own callback wrapper dereferences the NULL
+// `challenge` libvirt passes for these prompts (segfault).
+unsafe extern "C" fn answer_secret(creds: sys::virConnectCredentialPtr, n: c_uint, cbdata: *mut c_void) -> c_int {
+    let secret = CStr::from_ptr(cbdata as *const c_char);
+    for i in 0..n as usize {
+        let c = &mut *creds.add(i);
+        if c.type_ == sys::VIR_CRED_PASSPHRASE as c_int || c.type_ == sys::VIR_CRED_NOECHOPROMPT as c_int {
+            c.result = strdup(secret.as_ptr()); // libvirt free()s it
+            c.resultlen = secret.to_bytes().len() as c_uint;
+        }
+    }
+    0
+}
+
+/// qemu+ssh:// runs the ssh binary without a terminal, so it can't ask for a password.
+/// libvirt's built-in libssh transport can, through the auth callback. Unknown host keys are
+/// still refused (we don't answer the yes/no prompt).
+fn open_with_secret(uri: &str, secret: &str) -> CmdResult<Connect> {
+    let uri = CString::new(uri.replacen("+ssh://", "+libssh://", 1)).map_err(|x| x.to_string())?;
+    let secret = CString::new(secret).map_err(|_| "invalid password")?;
+    let mut types = [sys::VIR_CRED_PASSPHRASE as c_int, sys::VIR_CRED_NOECHOPROMPT as c_int];
+    let mut auth = sys::virConnectAuth {
+        credtype: types.as_mut_ptr(),
+        ncredtype: types.len() as c_uint,
+        cb: Some(answer_secret),
+        cbdata: secret.as_ptr() as *mut c_void,
+    };
+    let p = unsafe { sys::virConnectOpenAuth(uri.as_ptr(), &mut auth, 0) };
+    if p.is_null() {
+        return Err(e(virt::error::Error::last_error()));
+    }
+    Ok(unsafe { Connect::from_ptr(p) })
 }
 
 pub fn e(err: virt::error::Error) -> String {
@@ -90,7 +137,7 @@ fn state_name(s: sys::virDomainState) -> &'static str {
 }
 
 #[tauri::command]
-pub async fn connect(state: State<'_, AppState>, uri: String) -> CmdResult<HostInfo> {
+pub async fn connect(state: State<'_, AppState>, uri: String, password: Option<String>) -> CmdResult<HostInfo> {
     let id = uri.clone();
     // drop a dead handle (e.g. libvirtd restarted) so we reconnect below
     {
@@ -101,10 +148,18 @@ pub async fn connect(state: State<'_, AppState>, uri: String) -> CmdResult<HostI
     }
     if !state.conns.lock().unwrap().contains_key(&id) {
         let u = uri.clone();
-        let conn = tauri::async_runtime::spawn_blocking(move || Connect::open(Some(&u)))
-            .await
-            .map_err(|x| x.to_string())?
-            .map_err(e)?;
+        let conn = tauri::async_runtime::spawn_blocking(move || -> CmdResult<Connect> {
+            match password {
+                Some(pw) => {
+                    let c = open_with_secret(&u, &pw)?;
+                    SECRETS.lock().unwrap().insert(c.get_uri().map_err(e)?, pw);
+                    Ok(c)
+                }
+                None => Connect::open(Some(&u)).map_err(e),
+            }
+        })
+        .await
+        .map_err(|x| x.to_string())??;
         state.conns.lock().unwrap().insert(id.clone(), Arc::new(conn));
     }
     host_info(state, id).await
@@ -113,6 +168,9 @@ pub async fn connect(state: State<'_, AppState>, uri: String) -> CmdResult<HostI
 #[tauri::command]
 pub async fn disconnect(state: State<'_, AppState>, conn_id: String) -> CmdResult<()> {
     if let Some(c) = state.conns.lock().unwrap().remove(&conn_id) {
+        if let Ok(u) = c.get_uri() {
+            SECRETS.lock().unwrap().remove(&u);
+        }
         if let Ok(mut c) = Arc::try_unwrap(c) {
             let _ = c.close();
         }
@@ -273,4 +331,19 @@ pub async fn define_xml(state: State<'_, AppState>, conn_id: String, xml: String
     let c = state.conn(&conn_id)?;
     let d = Domain::define_xml(&c, &xml).map_err(e)?;
     d.get_uuid_string().map_err(e)
+}
+
+#[cfg(test)]
+mod tests {
+    /// Needs an sshd that accepts a passphrase-protected key, e.g.
+    /// APUAMA_SSH_URI='qemu+libssh://me@127.0.0.1:2222/system?keyfile=/k&known_hosts=/kh&sshauth=privkey' APUAMA_SSH_SECRET=...
+    #[test]
+    #[ignore]
+    fn real_secret_connect() {
+        let uri = std::env::var("APUAMA_SSH_URI").unwrap();
+        assert!(virt::connect::Connect::open(Some(&uri)).is_err(), "should need the secret");
+        let c = super::open_with_secret(&uri, &std::env::var("APUAMA_SSH_SECRET").unwrap()).unwrap();
+        assert!(c.num_of_domains().is_ok());
+        assert!(super::open_with_secret(&uri, "wrong").is_err());
+    }
 }

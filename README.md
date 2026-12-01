@@ -29,7 +29,7 @@ virt-manager is used as a **behavioural reference** (which XML to generate, sens
 
 ## Features
 
-- **Connections** — local (`qemu:///system`, `qemu:///session`) and remote over SSH (`qemu+ssh://user@host/system`), saved between sessions, auto-reconnect when libvirtd restarts
+- **Connections** — local (`qemu:///system`, `qemu:///session`) and remote over SSH (`qemu+ssh://user@host/system`), SSH key/agent or password (asked when needed, kept in memory only, via libvirt's libssh transport), saved between sessions, auto-reconnect when libvirtd restarts
 - **Dashboard** — every host and VM at a glance, with live CPU sparklines and host memory usage
 - **Lifecycle** — start, shut down (ACPI/guest agent), reboot, pause/resume, force reset, force off, autostart
 - **Embedded console**
@@ -143,7 +143,7 @@ O **Apuama** é um gerenciador de máquinas virtuais libvirt/KVM com interface m
 
 **Sobre o nome:** *Apuama* é uma palavra do **tupi-guarani**, família de línguas indígenas do Brasil, e significa **"que não para em casa, veloz, que tem correnteza"** — combina com um app cuja função é manter máquinas virtuais em movimento. O nome também é uma pequena homenagem aos povos indígenas do Brasil e às suas línguas, presentes até hoje em milhares de palavras e nomes de lugares do português brasileiro.
 
-**Principais recursos:** conexões locais e remotas via SSH, painel com gráficos ao vivo, console SPICE/VNC embutido (com áudio), assistente de criação de VMs com padrões por sistema operacional, edição de hardware (CPU, memória, boot, discos, rede, mídia), passthrough USB/PCI, snapshots compatíveis com UEFI, clonagem de VMs, informações do convidado via qemu-guest-agent e editor de XML.
+**Principais recursos:** conexões locais e remotas via SSH (chave ou senha), painel com gráficos ao vivo, console SPICE/VNC embutido (com áudio), assistente de criação de VMs com padrões por sistema operacional, edição de hardware (CPU, memória, boot, discos, rede, mídia), passthrough USB/PCI, snapshots compatíveis com UEFI, clonagem de VMs, informações do convidado via qemu-guest-agent e editor de XML.
 
 **Como instalar:** baixe o `.deb`, `.rpm`, pacote do Arch ou AppImage na página de [releases](https://github.com/locossaurorex/apuama-vm/releases), ou compile com `npm install` e `npm run tauri dev`. A interface segue o idioma do sistema (português ou inglês) e pode ser trocada no rodapé da barra lateral.
 

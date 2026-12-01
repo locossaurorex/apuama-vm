@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 export const api = {
-  connect: (uri) => invoke('connect', { uri }),
+  connect: (uri, password = null) => invoke('connect', { uri, password }),
   disconnect: (connId) => invoke('disconnect', { connId }),
   hostInfo: (connId) => invoke('host_info', { connId }),
   listDomains: (connId) => invoke('list_domains', { connId }),

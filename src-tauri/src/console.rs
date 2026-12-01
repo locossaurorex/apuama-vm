@@ -72,14 +72,23 @@ fn parse_graphics(xml: &str) -> CmdResult<Graphics> {
     })
 }
 
-/// "qemu+ssh://user@host:22/system" -> Some(("user@host", Some("22")))
+/// "qemu+ssh://user@host:22/system" -> Some(("user@host", Some("22"))); also +libssh/+libssh2
 fn ssh_target(uri: &str) -> Option<(String, Option<String>)> {
-    let rest = uri.split_once("+ssh://")?.1;
+    let (scheme, rest) = uri.split_once("://")?;
+    if !(scheme.ends_with("+ssh") || scheme.ends_with("+libssh") || scheme.ends_with("+libssh2")) {
+        return None;
+    }
     let authority = rest.split(['/', '?']).next()?;
     match authority.rsplit_once(':') {
         Some((h, p)) if p.chars().all(|c| c.is_ascii_digit()) => Some((h.into(), Some(p.into()))),
         _ => Some((authority.into(), None)),
     }
+}
+
+/// Value of a libvirt URI query parameter (keyfile, known_hosts…).
+// shortcut: no percent-decoding; paths with spaces or '&' need it
+fn uri_param(uri: &str, key: &str) -> Option<String> {
+    uri.split_once('?')?.1.split('&').find_map(|kv| kv.strip_prefix(key)?.strip_prefix('=').map(String::from))
 }
 
 /// True when the URI has no host part (qemu:///system, qemu+unix:///session…).
@@ -132,12 +141,29 @@ async fn open_backend(conn: Arc<Connect>, uri: &str, uuid: &str, g: &Graphics) -
         return Ok((Box::new(r), Box::new(w)));
     }
 
-    let (target, ssh_port) = ssh_target(uri).ok_or("remote consoles are only supported over qemu+ssh:// connections")?;
+    let (target, ssh_port) = ssh_target(uri).ok_or("remote consoles are only supported over SSH connections")?;
     let port = g.port.ok_or(
         "this VM's display does not listen on a TCP port (listen type='none'), which is not supported on remote hosts yet",
     )?;
     let mut cmd = Command::new("ssh");
-    cmd.args(["-o", "BatchMode=yes", "-T"]);
+    cmd.arg("-T");
+    match crate::libvirt::secret_for(uri) {
+        // the password reaches ssh through this binary in askpass mode (see main.rs), only in the child's env
+        Some(pw) => {
+            let me = std::env::current_exe().map_err(|x| x.to_string())?;
+            cmd.env("SSH_ASKPASS", me).env("SSH_ASKPASS_REQUIRE", "force").env("APUAMA_ASKPASS", pw);
+            cmd.args(["-o", "NumberOfPasswordPrompts=1"]);
+        }
+        None => {
+            cmd.args(["-o", "BatchMode=yes"]);
+        }
+    }
+    if let Some(k) = uri_param(uri, "keyfile") {
+        cmd.arg("-i").arg(k);
+    }
+    if let Some(k) = uri_param(uri, "known_hosts") {
+        cmd.arg("-o").arg(format!("UserKnownHostsFile={k}"));
+    }
     if let Some(p) = ssh_port {
         cmd.args(["-p", &p]);
     }
@@ -253,4 +279,21 @@ pub async fn open_console(state: State<'_, AppState>, conn_id: String, uuid: Str
     });
 
     Ok(info)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ssh_uris() {
+        assert_eq!(ssh_target("qemu+ssh://root@h:2222/system"), Some(("root@h".into(), Some("2222".into()))));
+        assert_eq!(ssh_target("qemu+libssh://u@h/system?keyfile=/k"), Some(("u@h".into(), None)));
+        assert_eq!(ssh_target("qemu+tls://h/system"), None);
+        assert_eq!(ssh_target("qemu:///system"), None);
+        let u = "qemu+libssh://u@h/system?keyfile=/k/id&known_hosts=/k/kh";
+        assert_eq!(uri_param(u, "keyfile").as_deref(), Some("/k/id"));
+        assert_eq!(uri_param(u, "known_hosts").as_deref(), Some("/k/kh"));
+        assert_eq!(uri_param(u, "key"), None);
+    }
 }

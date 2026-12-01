@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { t } from './i18n.svelte.js';
+import { ask } from './dialog.svelte.js';
 
 const HISTORY = 60;
 const SAVED_KEY = 'apuama.connections';
@@ -30,16 +31,31 @@ function persist() {
   localStorage.setItem(SAVED_KEY, JSON.stringify(app.hosts.map((h) => h.id)));
 }
 
+// errors that mean "SSH wants a password/passphrase", not "host down" or "unknown host key"
+const SSH_AUTH_RE = /Permission denied|authentication failed|wrong passphrase|No user interaction callback/i;
+const HOST_KEY_RE = /Host key verification failed|host key .* was not accepted/i;
+
 export async function addConnection(uri, save = true) {
-  try {
-    const h = await api.connect(uri);
-    if (!app.hosts.find((x) => x.id === h.id)) app.hosts.push(h);
-    if (save) persist();
-    await refresh(h.id);
-    return true;
-  } catch (e) {
-    toast(t('conn.failed', { uri, err: e }));
-    return false;
+  let password = null;
+  for (;;) {
+    try {
+      const h = await api.connect(uri, password);
+      if (!app.hosts.find((x) => x.id === h.id)) app.hosts.push(h);
+      if (save) persist();
+      await refresh(h.id);
+      return true;
+    } catch (e) {
+      if (/ssh:\/\//.test(uri) && SSH_AUTH_RE.test(String(e)) && !HOST_KEY_RE.test(String(e))) {
+        const r = await ask({
+          title: t('conn.pwTitle'), message: t(password === null ? 'conn.pwMsg' : 'conn.pwWrong', { uri }),
+          input: { label: t('conn.pwLabel'), type: 'password' }, confirmLabel: t('conn.connect'),
+        });
+        if (r?.value) { password = r.value; continue; }
+        return false;
+      }
+      toast(t('conn.failed', { uri, err: friendlyError(String(e)) }));
+      return false;
+    }
   }
 }
 
@@ -66,6 +82,7 @@ export async function refresh(connId) {
 }
 
 const reconnecting = new Set();
+// shortcut: background reconnect sends no password; a password connection that drops (libvirtd restart) needs re-adding
 async function reconnect(connId) {
   if (reconnecting.has(connId)) return;
   reconnecting.add(connId);
@@ -109,6 +126,7 @@ export function friendlyError(msg) {
     [/unable to find any master var store for loader: (\S+)/i, 'err.firmware'],
     [/cannot execute binary (\S+): (Permission denied|Permissão negada)/i, 'err.apparmor'],
     [/domain is not running/i, 'err.notRunning'],
+    [HOST_KEY_RE, 'err.hostKey'],
     // Apuama's own backend errors are English; translate the common ones
     [/^invalid name/i, 'err.badName'],
     [/already exists$/i, 'err.exists'],

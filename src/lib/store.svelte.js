@@ -32,7 +32,7 @@ function persist() {
 }
 
 // errors that mean "SSH wants a password/passphrase", not "host down" or "unknown host key"
-const SSH_AUTH_RE = /Permission denied|authentication failed|wrong passphrase|No user interaction callback/i;
+const SSH_AUTH_RE = /Permission denied|authentication failed|wrong passphrase|No user interaction callback|failed to retrieve user response|Authentication callback not provided/i;
 const HOST_KEY_RE = /Host key verification failed|host key .* was not accepted/i;
 
 export async function addConnection(uri, save = true) {
@@ -127,6 +127,7 @@ export function friendlyError(msg) {
     [/cannot execute binary (\S+): (Permission denied|Permissão negada)/i, 'err.apparmor'],
     [/domain is not running/i, 'err.notRunning'],
     [HOST_KEY_RE, 'err.hostKey'],
+    [/no polkit agent available|org\.libvirt\.unix\.manage/i, 'err.polkit'],
     // Apuama's own backend errors are English; translate the common ones
     [/^invalid name/i, 'err.badName'],
     [/already exists$/i, 'err.exists'],

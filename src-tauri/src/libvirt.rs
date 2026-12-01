@@ -44,33 +44,63 @@ extern "C" {
     fn strdup(s: *const c_char) -> *mut c_char;
 }
 
-/// libvirt auth callback: answers password/passphrase prompts with the secret passed in `cbdata`.
+struct AuthCtx {
+    secret: CString,
+    /// prompts already answered: libvirt asking the same one again means the secret was refused
+    asked: std::cell::RefCell<Vec<String>>,
+}
+
+/// libvirt auth callback: answers password/passphrase prompts with the user's secret, once each,
+/// and says "no" to accepting an unknown host key.
 // Written against virt::sys because virt 0.4's own callback wrapper dereferences the NULL
 // `challenge` libvirt passes for these prompts (segfault).
 unsafe extern "C" fn answer_secret(creds: sys::virConnectCredentialPtr, n: c_uint, cbdata: *mut c_void) -> c_int {
-    let secret = CStr::from_ptr(cbdata as *const c_char);
+    let ctx = &*(cbdata as *const AuthCtx);
     for i in 0..n as usize {
         let c = &mut *creds.add(i);
-        if c.type_ == sys::VIR_CRED_PASSPHRASE as c_int || c.type_ == sys::VIR_CRED_NOECHOPROMPT as c_int {
-            c.result = strdup(secret.as_ptr()); // libvirt free()s it
-            c.resultlen = secret.to_bytes().len() as c_uint;
-        }
+        let prompt = if c.prompt.is_null() { String::new() } else { CStr::from_ptr(c.prompt).to_string_lossy().into_owned() };
+        let answer = match c.type_ as sys::virConnectCredentialType {
+            sys::VIR_CRED_PASSPHRASE | sys::VIR_CRED_NOECHOPROMPT => {
+                // stop at the first refusal: on retries libssh can hang once sshd hits MaxAuthTries
+                if ctx.asked.borrow().contains(&prompt) {
+                    return -1;
+                }
+                ctx.asked.borrow_mut().push(prompt);
+                ctx.secret.as_c_str()
+            }
+            sys::VIR_CRED_ECHOPROMPT => c"n", // "Accept SSH host key ...?": never on the user's behalf
+            _ => continue,
+        };
+        c.result = strdup(answer.as_ptr()); // libvirt free()s it
+        c.resultlen = answer.to_bytes().len() as c_uint;
     }
     0
 }
 
 /// qemu+ssh:// runs the ssh binary without a terminal, so it can't ask for a password.
-/// libvirt's built-in libssh transport can, through the auth callback. Unknown host keys are
-/// still refused (we don't answer the yes/no prompt).
+/// libvirt's built-in libssh transport can, through the auth callback. It would check host keys
+/// against libvirt's own known_hosts, so point it at the one ssh uses (where the user accepted it).
+fn libssh_uri(uri: &str) -> String {
+    if !uri.contains("+ssh://") {
+        return uri.to_string();
+    }
+    let mut u = uri.replacen("+ssh://", "+libssh://", 1);
+    if let (false, Ok(home)) = (u.contains("known_hosts="), std::env::var("HOME")) {
+        u.push(if u.contains('?') { '&' } else { '?' });
+        u.push_str(&format!("known_hosts={home}/.ssh/known_hosts"));
+    }
+    u
+}
+
 fn open_with_secret(uri: &str, secret: &str) -> CmdResult<Connect> {
-    let uri = CString::new(uri.replacen("+ssh://", "+libssh://", 1)).map_err(|x| x.to_string())?;
-    let secret = CString::new(secret).map_err(|_| "invalid password")?;
-    let mut types = [sys::VIR_CRED_PASSPHRASE as c_int, sys::VIR_CRED_NOECHOPROMPT as c_int];
+    let uri = CString::new(libssh_uri(uri)).map_err(|x| x.to_string())?;
+    let ctx = AuthCtx { secret: CString::new(secret).map_err(|_| "invalid password")?, asked: Default::default() };
+    let mut types = [sys::VIR_CRED_PASSPHRASE, sys::VIR_CRED_NOECHOPROMPT, sys::VIR_CRED_ECHOPROMPT].map(|t| t as c_int);
     let mut auth = sys::virConnectAuth {
         credtype: types.as_mut_ptr(),
         ncredtype: types.len() as c_uint,
         cb: Some(answer_secret),
-        cbdata: secret.as_ptr() as *mut c_void,
+        cbdata: &ctx as *const AuthCtx as *mut c_void,
     };
     let p = unsafe { sys::virConnectOpenAuth(uri.as_ptr(), &mut auth, 0) };
     if p.is_null() {
@@ -335,6 +365,14 @@ pub async fn define_xml(state: State<'_, AppState>, conn_id: String, xml: String
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn libssh_rewrite() {
+        let home = std::env::var("HOME").unwrap();
+        assert_eq!(super::libssh_uri("qemu+ssh://u@h/system"), format!("qemu+libssh://u@h/system?known_hosts={home}/.ssh/known_hosts"));
+        assert_eq!(super::libssh_uri("qemu+ssh://u@h/system?keyfile=/k"), format!("qemu+libssh://u@h/system?keyfile=/k&known_hosts={home}/.ssh/known_hosts"));
+        assert_eq!(super::libssh_uri("qemu+libssh://u@h/system?known_hosts=/kh"), "qemu+libssh://u@h/system?known_hosts=/kh");
+    }
+
     /// Needs an sshd that accepts a passphrase-protected key, e.g.
     /// APUAMA_SSH_URI='qemu+libssh://me@127.0.0.1:2222/system?keyfile=/k&known_hosts=/kh&sshauth=privkey' APUAMA_SSH_SECRET=...
     #[test]

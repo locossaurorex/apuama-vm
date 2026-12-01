@@ -5,6 +5,7 @@ mod devices;
 mod guest;
 mod hardware;
 mod libvirt;
+mod migrate;
 mod networks;
 mod passthrough;
 mod snapshots;
@@ -23,6 +24,7 @@ pub fn run() {
             libvirt::domain_action,
             libvirt::get_xml,
             libvirt::define_xml,
+            migrate::migrate_vm,
             clone::clone_vm,
             console::open_console,
             create::create_options,

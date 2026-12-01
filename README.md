@@ -46,6 +46,7 @@ virt-manager is used as a **behavioural reference** (which XML to generate, sens
   - **USB passthrough** (hot-plug; `startupPolicy='optional'` so the VM still boots when the device is unplugged)
   - **PCI passthrough** with IOMMU groups and warnings for devices the host is using (GPU, USB controller, storage, NIC)
 - **Snapshots** — external snapshots, so they work with UEFI VMs (libvirt refuses internal ones there); running VMs keep their memory state and come back exactly where they were
+- **Move to another host** — shut-off VMs are moved between connected hosts: disks streamed through libvirt into a pool there (with progress), same UUID, machine type and UEFI firmware adapted to the destination, install media ejected; optionally removed from the source (disk files kept)
 - **Clone** — full copy of a shut-off VM (disks copied inside their storage pool, snapshot chains flattened) with new UUID, MAC addresses, UEFI variables and TPM
 - **Guest information** (qemu-guest-agent) — OS, hostname, kernel, IP addresses and filesystem usage; IPs fall back to libvirt's DHCP leases when there is no agent
 - **XML editor** — the full domain XML for anything the UI does not cover yet
@@ -114,6 +115,7 @@ npm run tauri build    # release bundle (.deb, .rpm, AppImage)
 | `src-tauri/src/passthrough.rs` | USB/PCI passthrough |
 | `src-tauri/src/snapshots.rs` | external snapshots |
 | `src-tauri/src/clone.rs` | VM cloning |
+| `src-tauri/src/migrate.rs` | move a shut-off VM to another host |
 | `src-tauri/src/guest.rs` | guest agent info |
 | `src/lib/` | Svelte components |
 
@@ -123,7 +125,7 @@ npm run tauri build    # release bundle (.deb, .rpm, AppImage)
 2. ~~New VM wizard~~
 3. ~~Hardware editing, snapshots, USB/PCI passthrough~~
 4. ~~Storage pools/volumes and virtual networks management~~
-5. Migration, ~~cloning~~, ~~SPICE audio~~, SPICE USB redirection
+5. ~~Offline migration~~ (live migration later), ~~cloning~~, ~~SPICE audio~~, SPICE USB redirection (not possible in the webview)
 6. ~~English UI~~ — more translations welcome
 7. macOS build (connecting to remote hosts over SSH)
 
@@ -143,7 +145,7 @@ O **Apuama** é um gerenciador de máquinas virtuais libvirt/KVM com interface m
 
 **Sobre o nome:** *Apuama* é uma palavra do **tupi-guarani**, família de línguas indígenas do Brasil, e significa **"que não para em casa, veloz, que tem correnteza"** — combina com um app cuja função é manter máquinas virtuais em movimento. O nome também é uma pequena homenagem aos povos indígenas do Brasil e às suas línguas, presentes até hoje em milhares de palavras e nomes de lugares do português brasileiro.
 
-**Principais recursos:** conexões locais e remotas via SSH (chave ou senha), painel com gráficos ao vivo, console SPICE/VNC embutido (com áudio), assistente de criação de VMs com padrões por sistema operacional, edição de hardware (CPU, memória, boot, discos, rede, mídia), passthrough USB/PCI, snapshots compatíveis com UEFI, clonagem de VMs, informações do convidado via qemu-guest-agent e editor de XML.
+**Principais recursos:** conexões locais e remotas via SSH (chave ou senha), painel com gráficos ao vivo, console SPICE/VNC embutido (com áudio), assistente de criação de VMs com padrões por sistema operacional, edição de hardware (CPU, memória, boot, discos, rede, mídia), passthrough USB/PCI, snapshots compatíveis com UEFI, clonagem de VMs, migração de VMs desligadas entre hosts, informações do convidado via qemu-guest-agent e editor de XML.
 
 **Como instalar:** baixe o `.deb`, `.rpm`, pacote do Arch ou AppImage na página de [releases](https://github.com/locossaurorex/apuama-vm/releases), ou compile com `npm install` e `npm run tauri dev`. A interface segue o idioma do sistema (português ou inglês) e pode ser trocada no rodapé da barra lateral.
 

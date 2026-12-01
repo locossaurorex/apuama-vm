@@ -38,7 +38,7 @@ pub struct CreateOptions {
 /// Emulators libvirt lists for x86_64, then common install paths. libvirt's own
 /// default may be unusable (e.g. a /usr/local build blocked by AppArmor), so we
 /// probe each one through the hypervisor and keep the first that works.
-fn find_emulator(c: &Connect) -> Option<(String, String)> {
+pub(crate) fn find_emulator(c: &Connect) -> Option<(String, String)> {
     let mut cands: Vec<String> = Vec::new();
     if let Ok(caps) = c.get_capabilities() {
         if let Ok(doc) = roxmltree::Document::parse(&caps) {

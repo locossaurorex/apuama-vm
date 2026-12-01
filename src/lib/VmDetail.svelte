@@ -1,7 +1,7 @@
 <script>
   import { t } from './i18n.svelte.js';
   import { confirmAsk, ask } from './dialog.svelte.js';
-  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2, ServerCog, History, Copy } from '@lucide/svelte';
+  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2, ServerCog, History, Copy, Send } from '@lucide/svelte';
   import { app, fmtMem, act, refresh, toast, friendlyError } from './store.svelte.js';
   import { api } from './api.js';
   import Sparkline from './Sparkline.svelte';
@@ -13,7 +13,9 @@
   import GuestCard from './GuestCard.svelte';
   import HardwareTab from './HardwareTab.svelte';
   import SnapshotsTab from './SnapshotsTab.svelte';
+  import MigrateDialog from './MigrateDialog.svelte';
   let { connId, dom } = $props();
+  let migrating = $state(false);
 
   let hist = $derived(app.history[`${connId}|${dom.uuid}`] ?? { cpu: [], mem: [] });
   let host = $derived(app.hosts.find((h) => h.id === connId));
@@ -100,6 +102,9 @@
 
       {#if dom.state === 'shutoff'}
         <div class="danger-zone">
+          {#if app.hosts.length > 1}
+            <button class="btn ghost" disabled={!!app.busy[dom.uuid]} onclick={() => (migrating = true)}><Send size={15} /> {t('vm.migrate')}</button>
+          {/if}
           <button class="btn ghost" disabled={!!app.busy[dom.uuid]} onclick={cloneVm}><Copy size={15} /> {app.busy[dom.uuid] === 'clone' ? t('vm.cloning') : t('vm.clone')}</button>
           <button class="btn danger ghost" disabled={!!app.busy[dom.uuid]} onclick={undefine}><Trash2 size={15} /> {t('vm.remove')}</button>
         </div>
@@ -115,6 +120,8 @@
     {/if}
   </div>
 </section>
+
+{#if migrating}<MigrateDialog {connId} {dom} onclose={() => (migrating = false)} />{/if}
 
 <style>
   .detail { display: flex; flex-direction: column; height: 100%; padding: 28px 32px; gap: 20px; }

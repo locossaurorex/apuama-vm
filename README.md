@@ -35,7 +35,7 @@ virt-manager is used as a **behavioural reference** (which XML to generate, sens
 - **Embedded console**
   - **SPICE** (via [spice-html5](https://gitlab.freedesktop.org/spice/spice-html5)), including displays with `listen type='none'` through `virDomainOpenGraphicsFD`
   - **VNC** (via [noVNC](https://github.com/novnc/noVNC))
-  - remote consoles tunnelled through `ssh -W`, scale-to-fit, guest resolution follows the window (SPICE agent), Ctrl+Alt+Del, fullscreen, guest audio over SPICE (with a mute toggle)
+  - remote consoles tunnelled through `ssh -W` (or `nc`/`socat` run on the host when it disables SSH forwarding), scale-to-fit, guest resolution follows the window (SPICE agent), Ctrl+Alt+Del, fullscreen, guest audio over SPICE (with a mute toggle)
 - **New VM wizard** — install from ISO or import an existing disk; OS detection from the file name; per-OS defaults (VirtIO for Linux; SATA/e1000e/QXL + Hyper-V enlightenments for Windows; TPM 2.0 + Secure Boot for Windows 11); UEFI or BIOS; picks the storage pool with the most free space and warns when space is short
 - **Hardware editing**
   - CPU count and memory

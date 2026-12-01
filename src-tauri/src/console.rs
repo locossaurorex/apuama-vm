@@ -10,7 +10,8 @@
 //!  * qemu+ssh:// hosts: `ssh -W host:port`
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -125,26 +126,8 @@ async fn open_graphics_fd(conn: Arc<Connect>, uuid: String, idx: u32) -> CmdResu
     Ok((Box::new(r), Box::new(w)))
 }
 
-async fn open_backend(conn: Arc<Connect>, uri: &str, uuid: &str, g: &Graphics) -> CmdResult<(Reader, Writer)> {
-    if is_local(uri) {
-        #[cfg(unix)]
-        match open_graphics_fd(conn, uuid.to_string(), g.idx).await {
-            Ok(rw) => return Ok(rw),
-            Err(e) if g.port.is_none() => return Err(e),
-            Err(_) => {} // fall back to TCP
-        }
-        let port = g.port.ok_or("display has no TCP port")?;
-        let s = TcpStream::connect((g.host.as_str(), port))
-            .await
-            .map_err(|x| format!("{} {}:{port}: {x}", g.kind, g.host))?;
-        let (r, w) = s.into_split();
-        return Ok((Box::new(r), Box::new(w)));
-    }
-
-    let (target, ssh_port) = ssh_target(uri).ok_or("remote consoles are only supported over SSH connections")?;
-    let port = g.port.ok_or(
-        "this VM's display does not listen on a TCP port (listen type='none'), which is not supported on remote hosts yet",
-    )?;
+/// ssh with the connection's auth options (password via askpass, keyfile, known_hosts, port).
+fn ssh_cmd(uri: &str, ssh_port: Option<&str>) -> CmdResult<Command> {
     let mut cmd = Command::new("ssh");
     cmd.arg("-T");
     match crate::libvirt::secret_for(uri) {
@@ -165,9 +148,69 @@ async fn open_backend(conn: Arc<Connect>, uri: &str, uuid: &str, g: &Graphics) -
         cmd.arg("-o").arg(format!("UserKnownHostsFile={k}"));
     }
     if let Some(p) = ssh_port {
-        cmd.args(["-p", &p]);
+        cmd.args(["-p", p]);
     }
-    cmd.arg("-W").arg(format!("{}:{port}", g.host)).arg(target);
+    Ok(cmd)
+}
+
+/// uri -> whether the server refuses `ssh -W` (AllowTcpForwarding no); probed once per connection.
+static NO_FORWARDING: LazyLock<Mutex<HashMap<String, bool>>> = LazyLock::new(Default::default);
+
+async fn forwarding_blocked(uri: &str, ssh_port: Option<&str>, target: &str, hp: &str) -> CmdResult<bool> {
+    if let Some(b) = NO_FORWARDING.lock().unwrap().get(uri) {
+        return Ok(*b);
+    }
+    // stdin closed: ssh -W opens the channel (or is refused) and exits right away
+    let mut probe = ssh_cmd(uri, ssh_port)?;
+    probe.arg("-W").arg(hp).arg(target).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
+    let out = tokio::time::timeout(Duration::from_secs(20), probe.output())
+        .await
+        .map_err(|_| "ssh: timed out")?
+        .map_err(|x| format!("ssh: {x}"))?;
+    let blocked = String::from_utf8_lossy(&out.stderr).contains("administratively prohibited");
+    NO_FORWARDING.lock().unwrap().insert(uri.to_string(), blocked);
+    Ok(blocked)
+}
+
+/// Remote command that relays stdin/stdout to host:port, like libvirt's own nc fallback.
+fn remote_relay(host: &str, port: u16) -> CmdResult<String> {
+    // host comes from the VM XML and goes into a remote shell line
+    if host.is_empty() || !host.chars().all(|c| c.is_ascii_alphanumeric() || ".:-".contains(c)) {
+        return Err(format!("unexpected display address: {host}"));
+    }
+    Ok(format!(
+        "sh -c 'command -v nc >/dev/null && exec nc {host} {port}; command -v socat >/dev/null && exec socat - TCP:{host}:{port}; \
+echo \"this server blocks SSH forwarding and has neither nc nor socat\" >&2; exit 1'"
+    ))
+}
+
+async fn open_backend(conn: Arc<Connect>, uri: &str, uuid: &str, g: &Graphics) -> CmdResult<(Reader, Writer)> {
+    if is_local(uri) {
+        #[cfg(unix)]
+        match open_graphics_fd(conn, uuid.to_string(), g.idx).await {
+            Ok(rw) => return Ok(rw),
+            Err(e) if g.port.is_none() => return Err(e),
+            Err(_) => {} // fall back to TCP
+        }
+        let port = g.port.ok_or("display has no TCP port")?;
+        let s = TcpStream::connect((g.host.as_str(), port))
+            .await
+            .map_err(|x| format!("{} {}:{port}: {x}", g.kind, g.host))?;
+        let (r, w) = s.into_split();
+        return Ok((Box::new(r), Box::new(w)));
+    }
+
+    let (target, ssh_port) = ssh_target(uri).ok_or("remote consoles are only supported over SSH connections")?;
+    let port = g.port.ok_or(
+        "this VM's display does not listen on a TCP port (listen type='none'), which is not supported on remote hosts yet",
+    )?;
+    let hp = format!("{}:{port}", g.host);
+    let mut cmd = ssh_cmd(uri, ssh_port.as_deref())?;
+    if forwarding_blocked(uri, ssh_port.as_deref(), &target, &hp).await? {
+        cmd.arg(&target).arg(remote_relay(&g.host, port)?);
+    } else {
+        cmd.arg("-W").arg(&hp).arg(&target);
+    }
     cmd.stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
@@ -295,5 +338,7 @@ mod tests {
         assert_eq!(uri_param(u, "keyfile").as_deref(), Some("/k/id"));
         assert_eq!(uri_param(u, "known_hosts").as_deref(), Some("/k/kh"));
         assert_eq!(uri_param(u, "key"), None);
+        assert!(remote_relay("127.0.0.1", 5900).unwrap().contains("exec nc 127.0.0.1 5900"));
+        assert!(remote_relay("x;rm -rf /", 5900).is_err());
     }
 }

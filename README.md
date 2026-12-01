@@ -35,7 +35,7 @@ virt-manager is used as a **behavioural reference** (which XML to generate, sens
 - **Embedded console**
   - **SPICE** (via [spice-html5](https://gitlab.freedesktop.org/spice/spice-html5)), including displays with `listen type='none'` through `virDomainOpenGraphicsFD`
   - **VNC** (via [noVNC](https://github.com/novnc/noVNC))
-  - remote consoles tunnelled through `ssh -W`, scale-to-fit, guest resolution follows the window (SPICE agent), Ctrl+Alt+Del, fullscreen
+  - remote consoles tunnelled through `ssh -W`, scale-to-fit, guest resolution follows the window (SPICE agent), Ctrl+Alt+Del, fullscreen, guest audio over SPICE (with a mute toggle)
 - **New VM wizard** — install from ISO or import an existing disk; OS detection from the file name; per-OS defaults (VirtIO for Linux; SATA/e1000e/QXL + Hyper-V enlightenments for Windows; TPM 2.0 + Secure Boot for Windows 11); UEFI or BIOS; picks the storage pool with the most free space and warns when space is short
 - **Hardware editing**
   - CPU count and memory
@@ -123,7 +123,7 @@ npm run tauri build    # release bundle (.deb, .rpm, AppImage)
 2. ~~New VM wizard~~
 3. ~~Hardware editing, snapshots, USB/PCI passthrough~~
 4. ~~Storage pools/volumes and virtual networks management~~
-5. Migration, ~~cloning~~, SPICE audio/USB redirection
+5. Migration, ~~cloning~~, ~~SPICE audio~~, SPICE USB redirection
 6. ~~English UI~~ — more translations welcome
 7. macOS build (connecting to remote hosts over SSH)
 
@@ -143,7 +143,7 @@ O **Apuama** é um gerenciador de máquinas virtuais libvirt/KVM com interface m
 
 **Sobre o nome:** *Apuama* é uma palavra do **tupi-guarani**, família de línguas indígenas do Brasil, e significa **"que não para em casa, veloz, que tem correnteza"** — combina com um app cuja função é manter máquinas virtuais em movimento. O nome também é uma pequena homenagem aos povos indígenas do Brasil e às suas línguas, presentes até hoje em milhares de palavras e nomes de lugares do português brasileiro.
 
-**Principais recursos:** conexões locais e remotas via SSH, painel com gráficos ao vivo, console SPICE/VNC embutido, assistente de criação de VMs com padrões por sistema operacional, edição de hardware (CPU, memória, boot, discos, rede, mídia), passthrough USB/PCI, snapshots compatíveis com UEFI, clonagem de VMs, informações do convidado via qemu-guest-agent e editor de XML.
+**Principais recursos:** conexões locais e remotas via SSH, painel com gráficos ao vivo, console SPICE/VNC embutido (com áudio), assistente de criação de VMs com padrões por sistema operacional, edição de hardware (CPU, memória, boot, discos, rede, mídia), passthrough USB/PCI, snapshots compatíveis com UEFI, clonagem de VMs, informações do convidado via qemu-guest-agent e editor de XML.
 
 **Como instalar:** baixe o `.deb`, `.rpm`, pacote do Arch ou AppImage na página de [releases](https://github.com/locossaurorex/apuama-vm/releases), ou compile com `npm install` e `npm run tauri dev`. A interface segue o idioma do sistema (português ou inglês) e pode ser trocada no rodapé da barra lateral.
 

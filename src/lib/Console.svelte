@@ -4,7 +4,7 @@
   import { untrack } from 'svelte';
   import RFB from '@novnc/novnc';
   import { SpiceMainConn, sendCtrlAltDel } from '../vendor/spice-html5/main.js';
-  import { Maximize, Keyboard, RefreshCw, Expand } from '@lucide/svelte';
+  import { Maximize, Keyboard, RefreshCw, Expand, Volume2, VolumeX } from '@lucide/svelte';
   import { api } from './api.js';
   import MediaCard from './MediaCard.svelte';
   let { connId, dom } = $props();
@@ -17,6 +17,14 @@
   let status = $state('idle'); // idle | connecting | connected | error
   let error = $state('');
   let fitGuest = $state(true); // SPICE: ask guest agent to match window size
+  let muted = $state(localStorage.getItem('apuama.muted') === '1');
+  function toggleMute() {
+    muted = !muted;
+    localStorage.setItem('apuama.muted', muted ? '1' : '0');
+    screen?.querySelectorAll('audio').forEach((a) => (a.muted = muted));
+  }
+  // spice-html5 creates its <audio> lazily on the first sound; 'play' doesn't bubble, so catch it in capture
+  const muteOnPlay = (e) => { if (e.target instanceof HTMLAudioElement) e.target.muted = muted; };
   let observers = [];
 
   async function open() {
@@ -148,13 +156,18 @@
         <Expand size={14} /> {t('con.fit')}
       </label>
     {/if}
+    {#if kind === 'spice'}
+      <button class="btn ghost sm" onclick={toggleMute} title={t(muted ? 'con.unmute' : 'con.mute')} aria-label={t(muted ? 'con.unmute' : 'con.mute')}>
+        {#if muted}<VolumeX size={14} />{:else}<Volume2 size={14} />{/if}
+      </button>
+    {/if}
     <MediaCard {connId} {dom} compact />
     <button class="btn ghost sm" disabled={status !== 'connected'} onclick={ctrlAltDel}><Keyboard size={14} /> Ctrl+Alt+Del</button>
     <button class="btn ghost sm" onclick={open}><RefreshCw size={14} /> {t('con.reconnect')}</button>
     <button class="btn ghost sm" onclick={() => wrap.requestFullscreen()}><Maximize size={14} /></button>
   </div>
   <div class="wrap" class:spice={kind === 'spice'} bind:this={wrap}>
-    <div class="screen" id={screenId} bind:this={screen}></div>
+    <div class="screen" id={screenId} bind:this={screen} onplaycapture={muteOnPlay}></div>
     {#if dom.state === 'shutoff'}
       <div class="msg">{t('con.off')}</div>
     {:else if status === 'error'}

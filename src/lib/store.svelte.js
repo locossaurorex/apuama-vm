@@ -27,8 +27,10 @@ function savedUris() {
   try { return JSON.parse(localStorage.getItem(SAVED_KEY)) ?? ['qemu:///system']; }
   catch { return ['qemu:///system']; }
 }
-function persist() {
-  localStorage.setItem(SAVED_KEY, JSON.stringify(app.hosts.map((h) => h.id)));
+// Edit the saved list one entry at a time: rebuilding it from the connected hosts
+// would forget every saved host that happened to be unreachable at startup.
+function saveUris(uris) {
+  localStorage.setItem(SAVED_KEY, JSON.stringify([...new Set(uris)]));
 }
 
 // errors that mean "SSH wants a password/passphrase", not "host down" or "unknown host key"
@@ -41,7 +43,7 @@ export async function addConnection(uri, save = true) {
     try {
       const h = await api.connect(uri, password);
       if (!app.hosts.find((x) => x.id === h.id)) app.hosts.push(h);
-      if (save) persist();
+      if (save) saveUris([...savedUris(), h.id]);
       await refresh(h.id);
       return true;
     } catch (e) {
@@ -64,7 +66,7 @@ export async function removeConnection(id) {
   app.hosts = app.hosts.filter((h) => h.id !== id);
   delete app.domains[id];
   if (app.selected?.connId === id) app.selected = null;
-  persist();
+  saveUris(savedUris().filter((u) => u !== id));
 }
 
 export async function refresh(connId) {
@@ -154,7 +156,6 @@ export function selectedDomain() {
 
 export async function start() {
   await Promise.all(savedUris().map((u) => addConnection(u, false)));
-  persist();
   setInterval(() => app.hosts.forEach((h) => refresh(h.id).catch(() => reconnect(h.id))), 2000);
   setInterval(() => app.hosts.forEach((h) => refreshHost(h.id)), 10000);
 }

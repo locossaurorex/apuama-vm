@@ -52,6 +52,26 @@ pub struct Hardware {
     host_memory_mib: u64,
     /// changes saved to config that differ from the running VM
     pending_restart: bool,
+    shares: Vec<Share>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Share {
+    source: String,
+    tag: String,
+}
+
+fn parse_shares(xml: &str) -> Vec<Share> {
+    let Ok(doc) = roxmltree::Document::parse(xml) else { return vec![] };
+    doc.descendants()
+        .filter(|n| n.has_tag_name("filesystem"))
+        .filter_map(|f| {
+            Some(Share {
+                source: child(&f, "source")?.attribute("dir")?.into(),
+                tag: child(&f, "target")?.attribute("dir")?.into(),
+            })
+        })
+        .collect()
 }
 
 fn to_mib(n: &roxmltree::Node) -> u64 {
@@ -148,6 +168,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             host_cpus: ni.cpus,
             host_memory_mib: ni.memory / 1024,
             pending_restart,
+            shares: parse_shares(&inactive),
         })
     })
     .await
@@ -278,6 +299,80 @@ pub async fn set_boot_order(state: State<'_, AppState>, conn_id: String, uuid: S
         let d = lookup(&c, &uuid)?;
         let mut root = load_tree(&d)?;
         apply_boot_order(&mut root, &order, menu)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+// ---------------------------------------------------------------- shared folders
+
+/// Host folder shared with the guest over virtiofs. Config-only (next boot): virtiofs
+/// needs shared guest memory from the start, which is added here when missing.
+pub fn apply_add_share(root: &mut Element, share: &Share) -> CmdResult<()> {
+    if !share.source.starts_with('/') {
+        return Err("the folder path must be absolute".into());
+    }
+    if share.tag.is_empty() || share.tag.len() > 36 || !share.tag.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
+        return Err("invalid tag: use letters, digits, '.', '_' or '-' (max 36)".into());
+    }
+    if parse_shares_tree(root).iter().any(|t| *t == share.tag) {
+        return Err(format!("a shared folder tagged \"{}\" already exists", share.tag));
+    }
+    if root.get_child("memoryBacking").is_none() {
+        root.children.push(XMLNode::Element(elem("memoryBacking", &[], None)));
+    }
+    let mb = root.get_mut_child("memoryBacking").unwrap();
+    if mb.get_child("source").is_none() {
+        mb.children.push(XMLNode::Element(elem("source", &[("type", "memfd")], None)));
+    }
+    remove_children(mb, "access");
+    mb.children.push(XMLNode::Element(elem("access", &[("mode", "shared")], None)));
+
+    let mut fs = elem("filesystem", &[("type", "mount"), ("accessmode", "passthrough")], None);
+    fs.children.push(XMLNode::Element(elem("driver", &[("type", "virtiofs")], None)));
+    fs.children.push(XMLNode::Element(elem("source", &[("dir", &share.source)], None)));
+    fs.children.push(XMLNode::Element(elem("target", &[("dir", &share.tag)], None)));
+    root.get_mut_child("devices").ok_or("XML without <devices>")?.children.push(XMLNode::Element(fs));
+    Ok(())
+}
+
+fn parse_shares_tree(root: &Element) -> Vec<String> {
+    root.get_child("devices")
+        .map(|d| {
+            d.children
+                .iter()
+                .filter_map(|n| match n {
+                    XMLNode::Element(f) if f.name == "filesystem" => f.get_child("target")?.attributes.get("dir").cloned(),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn add_share(state: State<'_, AppState>, conn_id: String, uuid: String, share: Share) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_add_share(&mut root, &share)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[tauri::command]
+pub async fn remove_share(state: State<'_, AppState>, conn_id: String, uuid: String, tag: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
+        devices.children.retain(|n| !matches!(n, XMLNode::Element(f) if f.name == "filesystem"
+            && f.get_child("target").and_then(|t| t.attributes.get("dir")) == Some(&tag)));
         save_tree(&c, &root)
     })
     .await
@@ -513,6 +608,20 @@ mod tests {
         assert!(out.contains("bootmenu"));
         assert!(out.contains("libosinfo:os"), "namespaced metadata must survive: {out}");
         roxmltree::Document::parse(&out).expect("well-formed");
+    }
+
+    #[test]
+    fn shares() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        let sh = Share { source: "/srv/data".into(), tag: "data".into() };
+        apply_add_share(&mut root, &sh).unwrap();
+        assert!(apply_add_share(&mut root, &sh).is_err(), "duplicate tag");
+        assert!(apply_add_share(&mut root, &Share { source: "rel".into(), tag: "x".into() }).is_err());
+        assert!(apply_add_share(&mut root, &Share { source: "/x".into(), tag: "a'b".into() }).is_err());
+        let out = roundtrip(&root);
+        assert!(out.contains("memfd") && out.contains("mode=\"shared\""), "{out}");
+        let got = parse_shares(&out);
+        assert_eq!((got[0].source.as_str(), got[0].tag.as_str()), ("/srv/data", "data"));
     }
 
     /// APUAMA_REAL_XML=in.xml APUAMA_XML_OUT=dir cargo test -- --ignored real_xml

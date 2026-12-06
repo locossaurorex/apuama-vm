@@ -41,6 +41,8 @@ export const hwApi = {
   addNic: (connId, uuid, nic) => invoke('add_nic', { connId, uuid, nic }),
   removeNic: (connId, uuid, mac) => invoke('remove_nic', { connId, uuid, mac }),
   setNicLink: (connId, uuid, mac, up) => invoke('set_nic_link', { connId, uuid, mac, up }),
+  addShare: (connId, uuid, share) => invoke('add_share', { connId, uuid, share }),
+  removeShare: (connId, uuid, tag) => invoke('remove_share', { connId, uuid, tag }),
 };
 
 export const snapApi = {

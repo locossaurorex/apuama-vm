@@ -46,6 +46,8 @@ pub fn run() {
             hardware::add_nic,
             hardware::remove_nic,
             hardware::set_nic_link,
+            hardware::add_share,
+            hardware::remove_share,
             snapshots::list_snapshots,
             snapshots::create_snapshot,
             snapshots::revert_snapshot,

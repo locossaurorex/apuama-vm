@@ -3,7 +3,8 @@
   import { ask, confirmAsk } from './dialog.svelte.js';
   import PassthroughCard from './PassthroughCard.svelte';
   import { untrack } from 'svelte';
-  import { Cpu, MemoryStick, HardDrive, Disc, Network, ListOrdered, ChevronUp, ChevronDown, Plus, Trash2, Expand, Save, RotateCcw, Info } from '@lucide/svelte';
+  import { Cpu, MemoryStick, HardDrive, Disc, Network, ListOrdered, ChevronUp, ChevronDown, Plus, Trash2, Expand, Save, RotateCcw, Info, FolderOpen, FolderSync } from '@lucide/svelte';
+  import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { hwApi, createApi } from './api.js';
   import { toast, friendlyError, fmtMem } from './store.svelte.js';
 
@@ -111,6 +112,21 @@
 
   const pct = (d) => (d.capacity_bytes ? Math.min(100, (d.allocation_bytes / d.capacity_bytes) * 100) : 0);
   let maxMem = $derived(hw ? Math.floor(hw.host_memory_mib / 512) * 512 : 16384);
+  // shared folders (virtiofs)
+  let local = $derived(connId.split('://')[1]?.startsWith('/') ?? false);
+  let newShare = $state(null); // { source, tag }
+  async function pickFolder() {
+    const d = await openDialog({ directory: true, multiple: false });
+    if (d) {
+      newShare.source = d;
+      if (!newShare.tag) newShare.tag = d.split('/').filter(Boolean).pop()?.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 36) ?? '';
+    }
+  }
+  const addShare = () => run(async () => { await hwApi.addShare(connId, uuid, newShare); newShare = null; }, t('hw.shareAdded') + nextBoot());
+  async function removeShare(sh) {
+    if (await confirmAsk(t('hw.removeShareTitle', { t: sh.tag }), sh.source, { danger: true, confirmLabel: t('common.remove') }))
+      run(() => hwApi.removeShare(connId, uuid, sh.tag), t('hw.shareRemoved') + nextBoot());
+  }
 </script>
 
 {#if hw}
@@ -239,6 +255,36 @@
       {/if}
     </section>
 
+    <section class="card">
+      <header><h3><FolderSync size={16} /> {t('hw.shares')}</h3>
+        <button class="btn sm" disabled={busy || !!newShare} onclick={() => (newShare = { source: '', tag: '' })}><Plus size={14} /> {t('hw.addShare')}</button>
+      </header>
+      {#each hw.shares as sh (sh.tag)}
+        <div class="row">
+          <div class="dev"><b>{sh.tag}</b><span>virtiofs</span></div>
+          <div class="fill"><div class="file" title={sh.source}>{sh.source}</div>
+            <small class="mono">mount -t virtiofs {sh.tag} /mnt</small></div>
+          <button class="btn ghost sm danger" disabled={busy} onclick={() => removeShare(sh)} title={t('common.remove')}><Trash2 size={14} /></button>
+        </div>
+      {:else}
+        <p class="empty">{t('hw.noShares')}</p>
+      {/each}
+      {#if newShare}
+        <div class="form">
+          <label class="wide">{t('hw.shareFolder')}
+            <div class="prow"><input bind:value={newShare.source} placeholder="/srv/data" />
+              {#if local}<button class="btn" onclick={pickFolder}><FolderOpen size={15} /></button>{/if}</div>
+          </label>
+          <label>{t('hw.shareTag')}<input bind:value={newShare.tag} placeholder="data" /></label>
+          <div class="fbtn">
+            <button class="btn ghost sm" onclick={() => (newShare = null)}>{t('common.cancel')}</button>
+            <button class="btn primary sm" disabled={busy || !newShare.source || !newShare.tag} onclick={addShare}>{t('common.add')}</button>
+          </div>
+        </div>
+        <small>{t('hw.shareHint')}</small>
+      {/if}
+    </section>
+
     <PassthroughCard {connId} {dom} />
   </div>
 {/if}
@@ -282,6 +328,8 @@
   .form { display: grid; grid-template-columns: 140px 1fr 1fr; gap: 10px; align-items: end; margin-top: 10px; padding: 14px; border-radius: 12px;
     border: 1px dashed var(--border-strong); }
   .form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-2); }
+  .form .wide { grid-column: span 2; }
+  .prow { display: flex; gap: 8px; } .prow input { flex: 1; }
   .fbtn { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
   select { background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; padding: 8px 10px; font: inherit; }
   .tg { display: flex; align-items: center; gap: 8px; cursor: pointer; }

@@ -97,7 +97,7 @@ fn is_local(uri: &str) -> bool {
     uri.split_once("://").map(|(_, r)| r.starts_with('/')).unwrap_or(false)
 }
 
-fn random_token() -> String {
+pub(crate) fn random_token() -> String {
     use std::io::Read;
     let mut b = [0u8; 16];
     if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).is_err() {

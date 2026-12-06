@@ -1,7 +1,7 @@
 <script>
   import { t } from './i18n.svelte.js';
   import { ask } from './dialog.svelte.js';
-  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2, ServerCog, History, Copy, Send, HardDrive, Network, Pencil } from '@lucide/svelte';
+  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2, ServerCog, History, Copy, Send, HardDrive, Network, Pencil, SquareTerminal } from '@lucide/svelte';
   import { app, fmtMem, fmtRate, act, refresh, toast, friendlyError } from './store.svelte.js';
   import { api } from './api.js';
   import Sparkline from './Sparkline.svelte';
@@ -12,6 +12,7 @@
   import MediaCard from './MediaCard.svelte';
   import GuestCard from './GuestCard.svelte';
   import HardwareTab from './HardwareTab.svelte';
+  import SerialConsole from './SerialConsole.svelte';
   import SnapshotsTab from './SnapshotsTab.svelte';
   import MigrateDialog from './MigrateDialog.svelte';
   let { connId, dom } = $props();
@@ -23,7 +24,7 @@
   let on = $derived(dom.state === 'running');
   let memUsed = $derived(dom.used_mem_kib ?? dom.mem_kib);
 
-  const tabs = [['overview', 'tab.overview', LayoutGrid], ['console', 'tab.console', Monitor], ['hardware', 'tab.hardware', ServerCog], ['snapshots', 'tab.snapshots', History], ['xml', 'tab.xml', FileCode]];
+  const tabs = [['overview', 'tab.overview', LayoutGrid], ['console', 'tab.console', Monitor], ['serial', 'tab.serial', SquareTerminal], ['hardware', 'tab.hardware', ServerCog], ['snapshots', 'tab.snapshots', History], ['xml', 'tab.xml', FileCode]];
 
   async function undefine() {
     const r = await ask({ title: t('vm.removeTitle', { name: dom.name }), message: t('vm.removeMsg'), danger: true,
@@ -148,6 +149,8 @@
       {/if}
     {:else if app.tab === 'console'}
       <Console {connId} {dom} />
+    {:else if app.tab === 'serial'}
+      <SerialConsole {connId} {dom} />
     {:else if app.tab === 'hardware'}
       <HardwareTab {connId} {dom} />
     {:else if app.tab === 'snapshots'}

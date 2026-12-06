@@ -230,6 +230,7 @@ fn build_xml(s: &VmSpec, emulator: &str, disk_path: &str) -> String {
     }
     x += "    <channel type='unix'>\n      <target type='virtio' name='org.qemu.guest_agent.0'/>\n    </channel>\n";
     x += "    <channel type='spicevmc'>\n      <target type='virtio' name='com.redhat.spice.0'/>\n    </channel>\n";
+    x += "    <serial type='pty'>\n      <target port='0'/>\n    </serial>\n    <console type='pty'>\n      <target type='serial' port='0'/>\n    </console>\n";
     x += "    <input type='tablet' bus='usb'/>\n";
     // TCP on loopback works both locally (OpenGraphicsFD/TCP) and over `ssh -W`
     x += "    <graphics type='spice' autoport='yes'>\n      <listen type='address' address='127.0.0.1'/>\n      <image compression='off'/>\n    </graphics>\n";

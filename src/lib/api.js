@@ -76,3 +76,8 @@ export const netApi = {
   addHost: (connId, name, host) => invoke('add_dhcp_host', { connId, name, host }),
   removeHost: (connId, name, mac) => invoke('remove_dhcp_host', { connId, name, mac }),
 };
+
+export const serialApi = {
+  open: (connId, uuid) => invoke('open_serial', { connId, uuid }),
+  add: (connId, uuid) => invoke('add_serial', { connId, uuid }),
+};

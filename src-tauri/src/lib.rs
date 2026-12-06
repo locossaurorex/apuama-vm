@@ -9,6 +9,7 @@ mod libvirt;
 mod migrate;
 mod networks;
 mod passthrough;
+mod serial;
 mod snapshots;
 mod storage;
 
@@ -30,6 +31,8 @@ pub fn run() {
             migrate::migrate_vm,
             clone::clone_vm,
             console::open_console,
+            serial::open_serial,
+            serial::add_serial,
             create::create_options,
             create::create_vm,
             iso::iso_catalog,

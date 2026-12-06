@@ -269,6 +269,21 @@ fn io_totals(c: &Connect) -> HashMap<String, [u64; 4]> {
     out
 }
 
+/// Press a key combination in the guest (Linux evdev keycodes, pressed together),
+/// for combos the host keyboard would swallow (Ctrl+Alt+F1, SysRq...). Works the same
+/// for VNC and SPICE because it goes through libvirt, not the display protocol.
+#[tauri::command]
+pub async fn send_keys(state: State<'_, AppState>, conn_id: String, uuid: String, keys: Vec<u32>) -> CmdResult<()> {
+    if keys.is_empty() || keys.len() > 16 || keys.iter().any(|k| *k == 0 || *k > 767) {
+        return Err("invalid key combination".into());
+    }
+    let c = state.conn(&conn_id)?;
+    let mut keys = keys;
+    lookup(&c, &uuid)?
+        .send_key(sys::VIR_KEYCODE_SET_LINUX, 0, keys.as_mut_ptr(), keys.len() as i32, 0)
+        .map_err(e)
+}
+
 /// Rename a shut-off VM (libvirt refuses it while running).
 #[tauri::command]
 pub async fn rename_vm(state: State<'_, AppState>, conn_id: String, uuid: String, name: String) -> CmdResult<()> {

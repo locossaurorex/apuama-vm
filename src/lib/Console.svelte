@@ -6,6 +6,7 @@
   import { SpiceMainConn, sendCtrlAltDel } from '../vendor/spice-html5/main.js';
   import { Maximize, Keyboard, RefreshCw, Expand, Volume2, VolumeX } from '@lucide/svelte';
   import { api } from './api.js';
+  import { toast, friendlyError } from './store.svelte.js';
   import MediaCard from './MediaCard.svelte';
   let { connId, dom } = $props();
 
@@ -127,6 +128,24 @@
     if (screen) { screen.replaceChildren(); screen.removeAttribute('style'); }
   }
 
+  // Linux evdev keycodes; sent through libvirt so they work for VNC and SPICE alike
+  const CTRL = 29, ALT = 56;
+  const COMBOS = [
+    ...[1, 2, 3, 4, 5, 6, 7].map((n) => [`Ctrl+Alt+F${n}`, [CTRL, ALT, 58 + n]]),
+    ['Ctrl+Alt+Backspace', [CTRL, ALT, 14]],
+    ['Ctrl+Alt+Del', [CTRL, ALT, 111]],
+    ['Alt+Tab', [ALT, 15]],
+    ['Alt+F4', [ALT, 62]],
+    ['PrintScreen', [99]],
+    ['Esc', [1]],
+  ];
+  async function sendCombo(e) {
+    const combo = COMBOS[+e.currentTarget.value];
+    e.currentTarget.value = '';
+    if (!combo) return;
+    try { await api.sendKeys(connId, uuid, combo[1]); } catch (err) { toast(friendlyError(String(err))); }
+  }
+
   function ctrlAltDel() {
     if (client?.kind === 'vnc') client.obj.sendCtrlAltDel();
     else if (client?.kind === 'spice') sendCtrlAltDel(client.obj);
@@ -163,6 +182,10 @@
     {/if}
     <MediaCard {connId} {dom} compact />
     <button class="btn ghost sm" disabled={status !== 'connected'} onclick={ctrlAltDel}><Keyboard size={14} /> Ctrl+Alt+Del</button>
+    <select class="keys" disabled={!live} onchange={sendCombo} title={t('con.sendKeys')} aria-label={t('con.sendKeys')}>
+      <option value="">{t('con.sendKeys')}…</option>
+      {#each COMBOS as [label], i}<option value={i}>{label}</option>{/each}
+    </select>
     <button class="btn ghost sm" onclick={open}><RefreshCw size={14} /> {t('con.reconnect')}</button>
     <button class="btn ghost sm" onclick={() => wrap.requestFullscreen()}><Maximize size={14} /></button>
   </div>
@@ -180,6 +203,7 @@
   .console { display: flex; flex-direction: column; height: 100%; gap: 12px; }
   .bar { display: flex; align-items: center; gap: 8px; }
   .sp { flex: 1; }
+  .keys { background: transparent; color: var(--text-2); border: 1px solid var(--border-strong); border-radius: 10px; padding: 5px 8px; font: inherit; font-size: 12.5px; }
   .st { font-size: 12px; color: var(--text-3); display: flex; align-items: center; gap: 8px; }
   .st.connected { color: var(--ok); } .st.error { color: var(--danger); }
   .kind { font-size: 10px; letter-spacing: .06em; padding: 2px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); }

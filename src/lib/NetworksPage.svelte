@@ -1,6 +1,6 @@
 <script>
   import { untrack } from 'svelte';
-  import { Network, Plus, Play, Square, Trash2, Globe, Lock, Copy } from '@lucide/svelte';
+  import { Network, Plus, Play, Square, Trash2, Globe, Lock, Copy, Settings2 } from '@lucide/svelte';
   import { netApi } from './api.js';
   import { app, toast, friendlyError } from './store.svelte.js';
   import { confirmAsk } from './dialog.svelte.js';
@@ -29,6 +29,23 @@
     finally { busy = false; }
   }
   const act = (n, a) => run(() => netApi.action(connId, n.name, a));
+
+  // DHCP editing (one network at a time)
+  let edit = $state(null); // { name, start, end, mac, ip, host }
+  function openEdit(n) {
+    edit = edit?.name === n.name ? null : { name: n.name, start: n.dhcp_start ?? '', end: n.dhcp_end ?? '', mac: '', ip: '', host: '' };
+  }
+  const saveRange = () => run(() => netApi.setRange(connId, edit.name, edit.start, edit.end), t('net.rangeSaved'));
+  const addHost = () => run(async () => {
+    await netApi.addHost(connId, edit.name, { mac: edit.mac, ip: edit.ip, name: edit.host || null });
+    edit.mac = edit.ip = edit.host = '';
+  }, t('net.hostAdded'));
+  const removeHost = (n, h) => run(() => netApi.removeHost(connId, n.name, h.mac), t('net.hostRemoved'));
+  // picking a MAC from a current lease pre-fills its IP and hostname
+  function pickMac(n) {
+    const l = n.leases.find((x) => x.mac === edit.mac.toLowerCase());
+    if (l) { edit.ip ||= l.ip; edit.host ||= l.hostname ?? ''; }
+  }
   async function remove(n) {
     if (await confirmAsk(t('net.removeTitle', { n: n.name }), t('net.removeMsg'), { danger: true, confirmLabel: t('net.remove') }))
       run(() => netApi.action(connId, n.name, 'undefine'), t('net.removed'));
@@ -105,6 +122,34 @@
             <p class="empty">{t('net.noLeases')}</p>
           {/each}
         {/if}
+        {#if edit?.name === n.name}
+          <div class="edit">
+            <div class="lh">{t('net.dhcpRange')}</div>
+            <div class="row">
+              <input class="mono" bind:value={edit.start} placeholder={t('net.start')} />
+              <span>–</span>
+              <input class="mono" bind:value={edit.end} placeholder={t('net.end')} />
+              <button class="btn sm" disabled={busy || !edit.start || !edit.end} onclick={saveRange}>{t('common.save')}</button>
+            </div>
+            <div class="lh">{t('net.reservations')} <span>{n.hosts.length}</span></div>
+            {#each n.hosts as h (h.mac)}
+              <div class="res">
+                <span class="mono ip">{h.ip}</span><span class="hn">{h.name ?? ''}</span><span class="mono mac">{h.mac}</span>
+                <button class="btn ghost sm danger" disabled={busy} onclick={() => removeHost(n, h)} title={t('common.remove')}><Trash2 size={13} /></button>
+              </div>
+            {:else}
+              <p class="empty">{t('net.noReservations')}</p>
+            {/each}
+            <div class="row">
+              <input class="mono" list="macs-{n.name}" bind:value={edit.mac} onchange={() => pickMac(n)} placeholder={t('net.mac')} />
+              <datalist id="macs-{n.name}">{#each n.leases as l}<option value={l.mac}>{l.hostname ?? l.ip}</option>{/each}</datalist>
+              <input class="mono" bind:value={edit.ip} placeholder={t('net.ip')} />
+              <input bind:value={edit.host} placeholder={t('net.hostname')} />
+              <button class="btn sm" disabled={busy || !edit.mac || !edit.ip} onclick={addHost}><Plus size={13} /> {t('common.add')}</button>
+            </div>
+            <small>{t('net.reserveHint')}</small>
+          </div>
+        {/if}
         <div class="acts">
           {#if n.active}
             <button class="btn ghost sm" disabled={busy} onclick={() => act(n, 'stop')}><Square size={14} /> {t('st.stop')}</button>
@@ -114,6 +159,7 @@
           <label class="mini"><input type="checkbox" checked={n.autostart} disabled={busy}
             onchange={(e) => act(n, e.currentTarget.checked ? 'autostart-on' : 'autostart-off')} /> {t('st.autostart')}</label>
           <span class="sp"></span>
+          {#if n.ip}<button class="btn ghost sm" class:on={edit?.name === n.name} disabled={busy} onclick={() => openEdit(n)}><Settings2 size={14} /> {t('net.dhcp')}</button>{/if}
           <button class="btn ghost sm danger" disabled={busy} onclick={() => remove(n)} title={t('net.remove')}><Trash2 size={14} /></button>
         </div>
       </div>
@@ -148,6 +194,12 @@
   .ip { color: var(--text); } .hn { font-size: 12.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mac { font-size: 11px; }
   .empty { margin: 0; font-size: 12.5px; color: var(--text-3); }
+  .edit { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 1px dashed var(--border-strong); }
+  .edit .row { display: flex; align-items: center; gap: 8px; }
+  .edit .row input { flex: 1; min-width: 0; }
+  .edit small { font-size: 11.5px; color: var(--text-3); }
+  .res { display: grid; grid-template-columns: 120px 1fr auto auto; align-items: center; gap: 10px; padding: 4px 6px 4px 10px; border-radius: 9px; background: var(--surface-2); color: var(--text-3); }
+  .btn.on { background: var(--surface-3); }
   .acts { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--border); padding-top: 12px; }
   .sp { flex: 1; }
   .mini { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }

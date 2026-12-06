@@ -30,6 +30,7 @@ pub struct Net {
     prefix: Option<u32>,
     dhcp_start: Option<String>,
     dhcp_end: Option<String>,
+    hosts: Vec<Reservation>,
     leases: Vec<Lease>,
 }
 
@@ -95,11 +96,105 @@ pub async fn list_networks(state: State<'_, AppState>, conn_id: String) -> CmdRe
                 prefix,
                 dhcp_start: range.and_then(|r| r.attribute("start")).map(String::from),
                 dhcp_end: range.and_then(|r| r.attribute("end")).map(String::from),
+                hosts: ip
+                    .map(|i| i.descendants().filter(|x| x.has_tag_name("host")).filter_map(|h| Some(Reservation {
+                        mac: h.attribute("mac")?.to_lowercase(),
+                        ip: h.attribute("ip")?.into(),
+                        name: h.attribute("name").map(String::from),
+                    })).collect())
+                    .unwrap_or_default(),
                 leases: if active { leases(&n) } else { vec![] },
             });
         }
         out.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(out)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Reservation {
+    mac: String,
+    ip: String,
+    name: Option<String>,
+}
+
+fn valid_mac(m: &str) -> bool {
+    let p: Vec<&str> = m.split(':').collect();
+    p.len() == 6 && p.iter().all(|x| x.len() == 2 && x.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+fn ipv4(s: &str) -> CmdResult<String> {
+    s.trim().parse::<std::net::Ipv4Addr>().map(|a| a.to_string()).map_err(|_| format!("invalid IPv4 address: {s}"))
+}
+
+/// Applies a virNetworkUpdate to the persistent config and, when running, to the live network.
+fn update(n: &Network, cmd: u32, section: u32, xml: &str) -> CmdResult<()> {
+    let mut flags = sys::VIR_NETWORK_UPDATE_AFFECT_CONFIG;
+    if n.is_active().unwrap_or(false) {
+        flags |= sys::VIR_NETWORK_UPDATE_AFFECT_LIVE;
+    }
+    n.update(cmd, section, -1, xml, flags).map_err(e)
+}
+
+/// libvirt cannot modify a DHCP range in place: delete the old one, add the new one,
+/// and put the old one back if the new one is refused.
+#[tauri::command]
+pub async fn set_dhcp_range(state: State<'_, AppState>, conn_id: String, name: String, start: String, end: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let (start, end) = (ipv4(&start)?, ipv4(&end)?);
+        let n = Network::lookup_by_name(&c, &name).map_err(e)?;
+        let xml = n.get_xml_desc(sys::VIR_NETWORK_XML_INACTIVE).map_err(e)?;
+        let doc = roxmltree::Document::parse(&xml).map_err(|x| x.to_string())?;
+        let old = doc.descendants().find(|x| x.has_tag_name("range")).and_then(|r| Some((r.attribute("start")?.to_string(), r.attribute("end")?.to_string())));
+        let range = |a: &str, b: &str| format!("<range start='{}' end='{}'/>", esc(a), esc(b));
+        if let Some((a, b)) = &old {
+            update(&n, sys::VIR_NETWORK_UPDATE_COMMAND_DELETE, sys::VIR_NETWORK_SECTION_IP_DHCP_RANGE, &range(a, b))?;
+        }
+        if let Err(err) = update(&n, sys::VIR_NETWORK_UPDATE_COMMAND_ADD_LAST, sys::VIR_NETWORK_SECTION_IP_DHCP_RANGE, &range(&start, &end)) {
+            if let Some((a, b)) = &old {
+                let _ = update(&n, sys::VIR_NETWORK_UPDATE_COMMAND_ADD_LAST, sys::VIR_NETWORK_SECTION_IP_DHCP_RANGE, &range(a, b));
+            }
+            return Err(err);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+/// Fixed IP for a MAC address (a VM's NIC) on this network.
+#[tauri::command]
+pub async fn add_dhcp_host(state: State<'_, AppState>, conn_id: String, name: String, host: Reservation) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let mac = host.mac.trim().to_lowercase();
+        if !valid_mac(&mac) {
+            return Err(format!("invalid MAC address: {}", host.mac));
+        }
+        let mut xml = format!("<host mac='{mac}' ip='{}'", ipv4(&host.ip)?);
+        if let Some(h) = host.name.as_deref().map(str::trim).filter(|h| !h.is_empty()) {
+            xml += &format!(" name='{}'", esc(h));
+        }
+        xml += "/>";
+        let n = Network::lookup_by_name(&c, &name).map_err(e)?;
+        update(&n, sys::VIR_NETWORK_UPDATE_COMMAND_ADD_LAST, sys::VIR_NETWORK_SECTION_IP_DHCP_HOST, &xml)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[tauri::command]
+pub async fn remove_dhcp_host(state: State<'_, AppState>, conn_id: String, name: String, mac: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        if !valid_mac(&mac) {
+            return Err(format!("invalid MAC address: {mac}"));
+        }
+        let n = Network::lookup_by_name(&c, &name).map_err(e)?;
+        update(&n, sys::VIR_NETWORK_UPDATE_COMMAND_DELETE, sys::VIR_NETWORK_SECTION_IP_DHCP_HOST, &format!("<host mac='{mac}'/>"))
     })
     .await
     .map_err(|x| x.to_string())?
@@ -183,6 +278,15 @@ pub async fn create_network(state: State<'_, AppState>, conn_id: String, net: Ne
 #[cfg(test)]
 mod tests {
     use super::plan_subnet;
+    #[test]
+    fn mac_and_ip() {
+        assert!(super::valid_mac("52:54:00:aa:BB:0c"));
+        assert!(!super::valid_mac("52:54:00:aa:bb"));
+        assert!(!super::valid_mac("52:54:00:aa:bb:0c'/>"));
+        assert_eq!(super::ipv4(" 192.168.122.50 ").unwrap(), "192.168.122.50");
+        assert!(super::ipv4("192.168.1.300").is_err());
+    }
+
     #[test]
     fn subnet() {
         assert_eq!(plan_subnet("192.168.150.0/24").unwrap(), ("192.168.150.1".into(), 24, "192.168.150.2".into(), "192.168.150.254".into()));

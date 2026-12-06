@@ -68,4 +68,7 @@ export const netApi = {
   list: (connId) => invoke('list_networks', { connId }),
   action: (connId, name, action) => invoke('network_action', { connId, name, action }),
   create: (connId, net) => invoke('create_network', { connId, net }),
+  setRange: (connId, name, start, end) => invoke('set_dhcp_range', { connId, name, start, end }),
+  addHost: (connId, name, host) => invoke('add_dhcp_host', { connId, name, host }),
+  removeHost: (connId, name, mac) => invoke('remove_dhcp_host', { connId, name, mac }),
 };

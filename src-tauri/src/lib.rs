@@ -61,6 +61,9 @@ pub fn run() {
             networks::list_networks,
             networks::network_action,
             networks::create_network,
+            networks::set_dhcp_range,
+            networks::add_dhcp_host,
+            networks::remove_dhcp_host,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Apuama");

@@ -1,3 +1,4 @@
+import es from './i18n-es.js';
 // Minimal reactive i18n. t('key', {var}) reads `i18n.locale`, so templates re-render
 // when the language changes. Missing keys fall back to English, then to the key.
 
@@ -365,14 +366,15 @@ const pt = {
   'err.noTcpRemote': "O display desta VM não escuta em porta TCP (listen type='none'); em hosts remotos isso ainda não é suportado.",
 };
 
-export const LOCALES = { en: 'English', 'pt-BR': 'Português (Brasil)' };
-const DICTS = { en, 'pt-BR': pt };
+export const LOCALES = { en: 'English', es: 'Español', 'pt-BR': 'Português (Brasil)' };
+const DICTS = { en, es, 'pt-BR': pt };
 
 function initial() {
   const saved = typeof localStorage !== 'undefined' && localStorage.getItem(KEY);
   if (saved && DICTS[saved]) return saved;
   const nav = (typeof navigator !== 'undefined' && navigator.language) || 'en';
-  return nav.toLowerCase().startsWith('pt') ? 'pt-BR' : 'en';
+  const l = nav.toLowerCase();
+  return l.startsWith('pt') ? 'pt-BR' : l.startsWith('es') ? 'es' : 'en';
 }
 
 export const i18n = $state({ locale: initial() });

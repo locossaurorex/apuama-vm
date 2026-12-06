@@ -50,13 +50,13 @@ virt-manager is used as a **behavioural reference** (which XML to generate, sens
 - **Clone** — full copy of a shut-off VM (disks copied inside their storage pool, snapshot chains flattened) with new UUID, MAC addresses, UEFI variables and TPM
 - **Guest information** (qemu-guest-agent) — OS, hostname, kernel, IP addresses and filesystem usage; IPs fall back to libvirt's DHCP leases when there is no agent
 - **XML editor** — the full domain XML for anything the UI does not cover yet
-- Friendly explanations for common libvirt errors, dark and light themes, English and Portuguese UI
+- Friendly explanations for common libvirt errors, dark and light themes, English, Spanish and Portuguese UI
 
 | Console | Hardware | New VM |
 |---|---|---|
 | ![Console](docs/screenshots/console.png) | ![Hardware](docs/screenshots/hardware.png) | ![Wizard](docs/screenshots/wizard.png) |
 
-> The interface is available in **English** and **Brazilian Portuguese** (follows your system language; switch at the bottom of the sidebar). Translations are a single file: `src/lib/i18n.svelte.js` — contributions welcome!
+> The interface is available in **English**, **Spanish** and **Brazilian Portuguese** (follows your system language; switch at the bottom of the sidebar). Translations are a single file: `src/lib/i18n.svelte.js` — contributions welcome!
 
 ## Install / build
 

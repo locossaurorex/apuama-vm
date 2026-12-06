@@ -29,7 +29,7 @@ const en = {
   'conn.connecting': 'Connecting…', 'conn.failed': 'Could not connect to {uri}: {err}',
   // vm detail
   'tab.overview': 'Overview', 'tab.console': 'Console', 'tab.hardware': 'Hardware', 'tab.snapshots': 'Snapshots', 'tab.xml': 'XML',
-  'vm.cpu': 'CPU', 'vm.memory': 'Memory', 'vm.vcpu': '{n} vCPU', 'vm.allocated': '{v} allocated',
+  'vm.cpu': 'CPU', 'vm.memory': 'Memory', 'vm.diskIo': 'Disk', 'vm.netIo': 'Network', 'vm.readWrite': 'read {r} · write {w}', 'vm.rxTx': 'in {r} · out {w}', 'vm.vcpu': '{n} vCPU', 'vm.allocated': '{v} allocated',
   'vm.balloonHint': ' · real usage needs the balloon driver', 'vm.details': 'Details', 'vm.maxMemory': 'Maximum memory',
   'vm.persistent': 'Persistent', 'vm.transient': 'No (transient)', 'vm.autostart': 'Start with host', 'vm.remove': 'Remove VM',
   'vm.removeTitle': 'Remove "{name}"?', 'vm.removeMsg': 'The VM definition will be deleted. Disk files will NOT be deleted.',
@@ -202,7 +202,7 @@ const pt = {
   'conn.libvirtUri': 'URI libvirt', 'conn.session': 'Sessão do usuário (qemu:///session)', 'conn.connect': 'Conectar',
   'conn.connecting': 'Conectando…', 'conn.failed': 'Falha ao conectar em {uri}: {err}',
   'tab.overview': 'Visão geral', 'tab.console': 'Console', 'tab.hardware': 'Hardware', 'tab.snapshots': 'Snapshots', 'tab.xml': 'XML',
-  'vm.cpu': 'CPU', 'vm.memory': 'Memória', 'vm.vcpu': '{n} vCPU', 'vm.allocated': '{v} alocada',
+  'vm.cpu': 'CPU', 'vm.memory': 'Memória', 'vm.diskIo': 'Disco', 'vm.netIo': 'Rede', 'vm.readWrite': 'leitura {r} · escrita {w}', 'vm.rxTx': 'entrada {r} · saída {w}', 'vm.vcpu': '{n} vCPU', 'vm.allocated': '{v} alocada',
   'vm.balloonHint': ' · uso real requer balloon driver', 'vm.details': 'Detalhes', 'vm.maxMemory': 'Memória máxima',
   'vm.persistent': 'Persistente', 'vm.transient': 'Não (transiente)', 'vm.autostart': 'Iniciar com o host', 'vm.remove': 'Remover VM',
   'vm.removeTitle': 'Remover "{name}"?', 'vm.removeMsg': 'A definição da VM será apagada. Os arquivos de disco NÃO serão apagados.',

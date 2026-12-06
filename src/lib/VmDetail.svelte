@@ -1,8 +1,8 @@
 <script>
   import { t } from './i18n.svelte.js';
   import { confirmAsk, ask } from './dialog.svelte.js';
-  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2, ServerCog, History, Copy, Send } from '@lucide/svelte';
-  import { app, fmtMem, act, refresh, toast, friendlyError } from './store.svelte.js';
+  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2, ServerCog, History, Copy, Send, HardDrive, Network } from '@lucide/svelte';
+  import { app, fmtMem, fmtRate, act, refresh, toast, friendlyError } from './store.svelte.js';
   import { api } from './api.js';
   import Sparkline from './Sparkline.svelte';
   import StatePill from './StatePill.svelte';
@@ -17,7 +17,8 @@
   let { connId, dom } = $props();
   let migrating = $state(false);
 
-  let hist = $derived(app.history[`${connId}|${dom.uuid}`] ?? { cpu: [], mem: [] });
+  let io = $derived(dom.io_bps ?? [0, 0, 0, 0]);
+  let hist = $derived(app.history[`${connId}|${dom.uuid}`] ?? { cpu: [], mem: [], disk: [], net: [] });
   let host = $derived(app.hosts.find((h) => h.id === connId));
   let on = $derived(dom.state === 'running');
   let memUsed = $derived(dom.used_mem_kib ?? dom.mem_kib);
@@ -81,6 +82,18 @@
           <Sparkline values={hist.mem} color="var(--accent-2)" height={90} />
           <div class="sub">{t('vm.allocated', { v: fmtMem(dom.max_mem_kib) })}{dom.used_mem_kib == null && on ? t('vm.balloonHint') : ''}</div>
         </div>
+        <div class="card stat">
+          <div class="head"><HardDrive size={16} /> {t('vm.diskIo')}
+            <span class="val">{on ? fmtRate(io[0] + io[1]) : '—'}</span></div>
+          <Sparkline values={hist.disk ?? []} max={Math.max(1, ...(hist.disk ?? []))} color="var(--warn)" height={90} />
+          <div class="sub">{t('vm.readWrite', { r: fmtRate(io[0]), w: fmtRate(io[1]) })}</div>
+        </div>
+        <div class="card stat">
+          <div class="head"><Network size={16} /> {t('vm.netIo')}
+            <span class="val">{on ? fmtRate(io[2] + io[3]) : '—'}</span></div>
+          <Sparkline values={hist.net ?? []} max={Math.max(1, ...(hist.net ?? []))} color="var(--ok)" height={90} />
+          <div class="sub">{t('vm.rxTx', { r: fmtRate(io[2]), w: fmtRate(io[3]) })}</div>
+        </div>
       </div>
 
       <GuestCard {connId} {dom} />
@@ -134,7 +147,7 @@
   .tabs button:hover { color: var(--text); }
   .tabs button.on { color: var(--text); border-color: var(--accent); }
   .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
   .stat .head { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 14px; margin-bottom: 14px; }
   .stat .val { margin-left: auto; font-size: 26px; color: var(--text); font-weight: 600; letter-spacing: -.02em; }
   .stat .val small { font-size: 14px; color: var(--text-3); margin-left: 2px; }

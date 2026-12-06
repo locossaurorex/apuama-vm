@@ -16,8 +16,8 @@ pub type CmdResult<T> = Result<T, String>;
 #[derive(Default)]
 pub struct AppState {
     pub conns: Mutex<HashMap<String, Arc<Connect>>>,
-    /// uuid -> (cpu_time ns, sampled at)
-    samples: Mutex<HashMap<String, (u64, Instant)>>,
+    /// uuid -> (cpu_time ns, io totals [disk rd, disk wr, net rx, net tx] bytes, sampled at)
+    samples: Mutex<HashMap<String, (u64, [u64; 4], Instant)>>,
     /// running domains whose balloon stats period we already enabled
     stats_enabled: Mutex<std::collections::HashSet<String>>,
 }
@@ -145,6 +145,8 @@ pub struct DomainInfo {
     /// Guest-reported used memory (needs balloon driver), else None
     used_mem_kib: Option<u64>,
     cpu_pct: f64,
+    /// bytes/s: [disk read, disk write, net rx, net tx]
+    io_bps: [f64; 4],
     autostart: bool,
     persistent: bool,
 }
@@ -227,11 +229,52 @@ pub async fn host_info(state: State<'_, AppState>, conn_id: String) -> CmdResult
     })
 }
 
+/// Cumulative disk/network byte counters of all running domains, in one libvirt call.
+/// The `virt` crate wraps virConnectGetAllDomainStats but never frees the records,
+/// which would leak on every 2 s poll, hence the direct FFI.
+fn io_totals(c: &Connect) -> HashMap<String, [u64; 4]> {
+    let mut out = HashMap::new();
+    unsafe {
+        let mut recs: *mut sys::virDomainStatsRecordPtr = std::ptr::null_mut();
+        let n = sys::virConnectGetAllDomainStats(
+            c.as_ptr(),
+            sys::VIR_DOMAIN_STATS_BLOCK | sys::VIR_DOMAIN_STATS_INTERFACE,
+            &mut recs,
+            sys::VIR_CONNECT_GET_ALL_DOMAINS_STATS_ACTIVE,
+        );
+        if n < 0 || recs.is_null() {
+            return out;
+        }
+        for i in 0..n as usize {
+            let r = *recs.add(i);
+            let mut buf = [0 as std::os::raw::c_char; 37];
+            if sys::virDomainGetUUIDString((*r).dom, buf.as_mut_ptr()) < 0 {
+                continue;
+            }
+            let uuid = std::ffi::CStr::from_ptr(buf.as_ptr()).to_string_lossy().into_owned();
+            let mut t = [0u64; 4];
+            for p in std::slice::from_raw_parts((*r).params, (*r).nparams as usize) {
+                let key = std::ffi::CStr::from_ptr(p.field.as_ptr()).to_string_lossy();
+                let slot = if key.ends_with(".rd.bytes") && key.starts_with("block.") { 0 }
+                    else if key.ends_with(".wr.bytes") && key.starts_with("block.") { 1 }
+                    else if key.ends_with(".rx.bytes") && key.starts_with("net.") { 2 }
+                    else if key.ends_with(".tx.bytes") && key.starts_with("net.") { 3 }
+                    else { continue };
+                t[slot] += p.value.ul;
+            }
+            out.insert(uuid, t);
+        }
+        sys::virDomainStatsRecordListFree(recs);
+    }
+    out
+}
+
 #[tauri::command]
 pub async fn list_domains(state: State<'_, AppState>, conn_id: String) -> CmdResult<Vec<DomainInfo>> {
     let c = state.conn(&conn_id)?;
     let doms = c.list_all_domains(0).map_err(e)?;
     let now = Instant::now();
+    let io = io_totals(&c);
     let mut samples = state.samples.lock().unwrap();
     let mut out = Vec::with_capacity(doms.len());
     for d in doms {
@@ -240,15 +283,22 @@ pub async fn list_domains(state: State<'_, AppState>, conn_id: String) -> CmdRes
         let st = state_name(info.state);
 
         let mut cpu_pct = 0.0;
+        let mut io_bps = [0.0; 4];
         if st == "running" {
-            if let Some((prev, t)) = samples.get(&uuid) {
+            let cur_io = io.get(&uuid).copied().unwrap_or_default();
+            if let Some((prev, prev_io, t)) = samples.get(&uuid) {
                 let dt = now.duration_since(*t).as_nanos() as f64;
                 if dt > 0.0 && info.cpu_time >= *prev {
                     let vcpus = info.nr_virt_cpu.max(1) as f64;
                     cpu_pct = ((info.cpu_time - prev) as f64 / (dt * vcpus) * 100.0).clamp(0.0, 100.0);
                 }
+                if dt > 0.0 {
+                    for i in 0..4 {
+                        io_bps[i] = cur_io[i].saturating_sub(prev_io[i]) as f64 / (dt / 1e9);
+                    }
+                }
             }
-            samples.insert(uuid.clone(), (info.cpu_time, now));
+            samples.insert(uuid.clone(), (info.cpu_time, cur_io, now));
         } else {
             samples.remove(&uuid);
         }
@@ -275,6 +325,7 @@ pub async fn list_domains(state: State<'_, AppState>, conn_id: String) -> CmdRes
             mem_kib: info.memory,
             used_mem_kib,
             cpu_pct,
+            io_bps,
             autostart: d.get_autostart().unwrap_or(false),
             persistent: d.is_persistent().unwrap_or(true),
         });

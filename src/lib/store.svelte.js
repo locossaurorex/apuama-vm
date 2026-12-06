@@ -74,12 +74,13 @@ export async function refresh(connId) {
   app.domains[connId] = list;
   for (const d of list) {
     const key = `${connId}|${d.uuid}`;
-    if (!app.history[key]) app.history[key] = { cpu: [], mem: [] };
+    if (!app.history[key]) app.history[key] = { cpu: [], mem: [], disk: [], net: [] };
     const h = app.history[key];
     const memPct = d.state === 'running'
       ? ((d.used_mem_kib ?? d.mem_kib) / d.max_mem_kib) * 100 : 0;
-    h.cpu.push(d.cpu_pct); h.mem.push(memPct);
-    if (h.cpu.length > HISTORY) { h.cpu.shift(); h.mem.shift(); }
+    const [rd, wr, rx, tx] = d.io_bps ?? [0, 0, 0, 0];
+    h.cpu.push(d.cpu_pct); h.mem.push(memPct); h.disk.push(rd + wr); h.net.push(rx + tx);
+    if (h.cpu.length > HISTORY) { h.cpu.shift(); h.mem.shift(); h.disk.shift(); h.net.shift(); }
   }
 }
 
@@ -159,6 +160,13 @@ export async function start() {
   setInterval(() => app.hosts.forEach((h) => refresh(h.id).catch(() => reconnect(h.id))), 2000);
   setInterval(() => app.hosts.forEach((h) => refreshHost(h.id)), 10000);
 }
+
+export const fmtRate = (bps) => {
+  const u = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
+  let i = 0;
+  while (bps >= 1024 && i < u.length - 1) { bps /= 1024; i++; }
+  return `${bps.toFixed(i && bps < 10 ? 1 : 0)} ${u[i]}`;
+};
 
 export const fmtMem = (kib) => {
   const g = kib / 1024 / 1024;

@@ -1,7 +1,8 @@
 <script>
   import { t } from './i18n.svelte.js';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
-  import { Disc, HardDrive, FolderOpen, Cpu, MemoryStick, Check, ChevronLeft, ChevronRight, ShieldCheck, Sparkles } from '@lucide/svelte';
+  import { Disc, HardDrive, FolderOpen, Download, Cpu, MemoryStick, Check, ChevronLeft, ChevronRight, ShieldCheck, Sparkles } from '@lucide/svelte';
+  import { listen } from '@tauri-apps/api/event';
   import { createApi } from './api.js';
   import { app, refresh, toast, friendlyError, fmtMem } from './store.svelte.js';
   import { OS_PROFILES, detectOs, suggestName } from './osProfiles.js';
@@ -24,6 +25,10 @@
   let memMib = $state(4096);
   let diskGib = $state(30);
   let pool = $state('default');
+  // ISO download
+  let catalog = $state([]);
+  let isoId = $state('');
+  let dl = $state(null); // { done, total } while downloading
   // step 2 — finish
   let name = $state('');
   let nameTouched = $state(false);
@@ -56,6 +61,24 @@
     efi = p.efi && (opts?.efi ?? true);
     tpm = !!p.tpm && (opts?.tpm ?? false);
     if (!nameTouched) name = suggestName(p, m, taken);
+  }
+
+  $effect(() => {
+    createApi.isoCatalog().then((c) => { catalog = c; isoId = c[0]?.id ?? ''; });
+    const un = listen('iso-progress', (ev) => { if (dl && ev.payload.id === isoId) dl = { done: ev.payload.done, total: ev.payload.total }; });
+    return () => un.then((f) => f());
+  });
+
+  async function downloadIso() {
+    dl = { done: 0, total: 0 };
+    try {
+      path = await createApi.downloadIso(connId, pool, isoId);
+      onPath();
+    } catch (e) {
+      toast(friendlyError(String(e)));
+    } finally {
+      dl = null;
+    }
   }
 
   function onPath() {
@@ -143,6 +166,24 @@
           </div>
           {#if opts && !opts.local}<small>{t('wiz.remotePath')}</small>{/if}
         </label>
+
+        {#if source === 'iso' && catalog.length}
+          <div class="dl">
+            <span class="lbl">{t('wiz.orDownload')}</span>
+            <div class="pathrow">
+              <select bind:value={isoId} disabled={!!dl}>
+                {#each catalog as c}<option value={c.id}>{c.label}</option>{/each}
+              </select>
+              <button class="btn" disabled={!!dl || !pool} onclick={downloadIso}><Download size={15} /> {t('wiz.download')}</button>
+            </div>
+            {#if dl}
+              <div class="bar"><i style="width:{dl.total ? (dl.done / dl.total) * 100 : 0}%"></i></div>
+              <small>{dl.total ? t('wiz.downloading', { d: fmtMem(dl.done / 1024), t: fmtMem(dl.total / 1024), p: pool }) : t('wiz.dlStarting')}</small>
+            {:else}
+              <small>{t('wiz.dlHint', { p: pool })}</small>
+            {/if}
+          </div>
+        {/if}
 
         <div class="field">
           <span class="lbl">{t('wiz.os')} {#if detected}<em class="det">{t('wiz.detected')}</em>{/if}</span>
@@ -263,7 +304,10 @@
   .field.inline { flex: 1; }
   .lbl { display: flex; align-items: center; gap: 8px; }
   .det { font-style: normal; font-size: 11px; color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); padding: 1px 8px; border-radius: 99px; }
-  .pathrow { display: flex; gap: 8px; } .pathrow input { flex: 1; }
+  .pathrow { display: flex; gap: 8px; } .pathrow input, .pathrow select { flex: 1; }
+  .dl { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; color: var(--text-2); }
+  .bar { height: 6px; border-radius: 9px; background: var(--surface-3); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .3s; }
   small { font-size: 11.5px; color: var(--text-3); } small.err { color: var(--danger); }
   .osgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .os { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 11px; background: var(--surface-2); border: 1.5px solid transparent;

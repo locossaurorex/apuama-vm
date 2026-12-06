@@ -4,6 +4,7 @@ mod create;
 mod devices;
 mod guest;
 mod hardware;
+mod iso;
 mod libvirt;
 mod migrate;
 mod networks;
@@ -29,6 +30,8 @@ pub fn run() {
             console::open_console,
             create::create_options,
             create::create_vm,
+            iso::iso_catalog,
+            iso::download_iso,
             devices::list_media,
             devices::change_media,
             guest::guest_info,

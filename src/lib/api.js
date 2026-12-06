@@ -16,6 +16,8 @@ export const api = {
 export const createApi = {
   options: (connId) => invoke('create_options', { connId }),
   create: (connId, spec) => invoke('create_vm', { connId, spec }),
+  isoCatalog: () => invoke('iso_catalog'),
+  downloadIso: (connId, pool, id) => invoke('download_iso', { connId, pool, id }),
 };
 
 export const devApi = {

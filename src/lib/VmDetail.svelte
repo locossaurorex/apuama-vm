@@ -1,7 +1,7 @@
 <script>
   import { t } from './i18n.svelte.js';
-  import { confirmAsk, ask } from './dialog.svelte.js';
-  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2, ServerCog, History, Copy, Send, HardDrive, Network } from '@lucide/svelte';
+  import { ask } from './dialog.svelte.js';
+  import { Cpu, MemoryStick, Monitor, FileCode, LayoutGrid, Trash2, ServerCog, History, Copy, Send, HardDrive, Network, Pencil } from '@lucide/svelte';
   import { app, fmtMem, fmtRate, act, refresh, toast, friendlyError } from './store.svelte.js';
   import { api } from './api.js';
   import Sparkline from './Sparkline.svelte';
@@ -26,9 +26,31 @@
   const tabs = [['overview', 'tab.overview', LayoutGrid], ['console', 'tab.console', Monitor], ['hardware', 'tab.hardware', ServerCog], ['snapshots', 'tab.snapshots', History], ['xml', 'tab.xml', FileCode]];
 
   async function undefine() {
-    if (await confirmAsk(t('vm.removeTitle', { name: dom.name }), t('vm.removeMsg'), { danger: true, confirmLabel: t('vm.remove') })) {
-      act(connId, dom.uuid, 'undefine');
+    const r = await ask({ title: t('vm.removeTitle', { name: dom.name }), message: t('vm.removeMsg'), danger: true,
+      confirmLabel: t('vm.remove'), checkbox: { label: t('vm.deleteDisks') } });
+    if (!r) return;
+    // props go undefined once the selection is cleared: keep our own copy
+    const cid = connId;
+    try {
+      const kept = await api.deleteVm(cid, dom.uuid, r.checked);
+      await refresh(cid);
       app.selected = null;
+      toast(kept.length ? t('vm.removedKept', { v: kept.join('\n') }) : t('vm.removed'), kept.length ? 'error' : 'ok');
+    } catch (e) {
+      toast(friendlyError(String(e)));
+    }
+  }
+
+  async function renameVm() {
+    const r = await ask({ title: t('vm.renameTitle'), input: { label: t('wiz.name'), value: dom.name }, confirmLabel: t('vm.rename') });
+    const name = r?.value?.trim();
+    if (!name || name === dom.name) return;
+    try {
+      await api.renameVm(connId, dom.uuid, name);
+      await refresh(connId);
+      toast(t('vm.renamed', { n: name }), 'ok');
+    } catch (e) {
+      toast(friendlyError(String(e)));
     }
   }
 
@@ -56,7 +78,9 @@
   <header>
     <div>
       <div class="crumb">{host?.hostname ?? connId}</div>
-      <h1>{dom.name}</h1>
+      <h1>{dom.name}
+        {#if dom.state === 'shutoff'}<button class="icon rename" title={t('vm.rename')} aria-label={t('vm.rename')} onclick={renameVm}><Pencil size={16} /></button>{/if}
+      </h1>
       <StatePill state={dom.state} />
     </div>
     <Actions {connId} {dom} />
@@ -140,6 +164,8 @@
   .detail { display: flex; flex-direction: column; height: 100%; padding: 28px 32px; gap: 20px; }
   header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
   .crumb { font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: .08em; }
+  .rename { background: none; border: 0; color: var(--text-3); cursor: pointer; padding: 4px; border-radius: 8px; vertical-align: middle; }
+  .rename:hover { color: var(--text); background: var(--surface-2); }
   h1 { margin: 4px 0 10px; font-size: 30px; font-weight: 650; letter-spacing: -.02em; }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
   .tabs button { display: flex; align-items: center; gap: 7px; background: none; border: 0; color: var(--text-2);

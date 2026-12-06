@@ -133,7 +133,7 @@ pub struct Volume {
 }
 
 /// Map disk/cdrom file paths to the VMs that reference them.
-fn disk_users(c: &Connect) -> Vec<(String, String)> {
+pub(crate) fn disk_users(c: &Connect) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for d in c.list_all_domains(0).unwrap_or_default() {
         let (Ok(name), Ok(xml)) = (d.get_name(), d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE)) else { continue };

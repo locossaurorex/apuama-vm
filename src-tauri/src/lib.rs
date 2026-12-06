@@ -23,6 +23,8 @@ pub fn run() {
             libvirt::host_info,
             libvirt::list_domains,
             libvirt::domain_action,
+            libvirt::rename_vm,
+            libvirt::delete_vm,
             libvirt::get_xml,
             libvirt::define_xml,
             migrate::migrate_vm,

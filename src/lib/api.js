@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 
 export const api = {
+  renameVm: (connId, uuid, name) => invoke('rename_vm', { connId, uuid, name }),
+  deleteVm: (connId, uuid, deleteDisks) => invoke('delete_vm', { connId, uuid, deleteDisks }),
   connect: (uri, password = null) => invoke('connect', { uri, password }),
   disconnect: (connId) => invoke('disconnect', { connId }),
   hostInfo: (connId) => invoke('host_info', { connId }),

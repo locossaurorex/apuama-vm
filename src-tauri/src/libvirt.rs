@@ -269,6 +269,74 @@ fn io_totals(c: &Connect) -> HashMap<String, [u64; 4]> {
     out
 }
 
+/// Rename a shut-off VM (libvirt refuses it while running).
+#[tauri::command]
+pub async fn rename_vm(state: State<'_, AppState>, conn_id: String, uuid: String, name: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let name = name.trim().to_string();
+        if !crate::create::valid_name(&name) {
+            return Err("invalid name: use letters, digits, '.', '_' or '-'".into());
+        }
+        lookup(&c, &uuid)?.rename(&name, 0).map(|_| ()).map_err(e)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+/// Remove a VM definition (with NVRAM, TPM state and snapshot metadata) and, if asked,
+/// its writable disk files. A disk is only deleted when it lives in a storage pool and no
+/// other VM uses it; everything kept is returned so the UI can say so.
+// shortcut: deletes only the current disk files, not backing files of external snapshots; walk backingStore if that matters
+#[tauri::command]
+pub async fn delete_vm(state: State<'_, AppState>, conn_id: String, uuid: String, delete_disks: bool) -> CmdResult<Vec<String>> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<Vec<String>> {
+        let d = lookup(&c, &uuid)?;
+        if d.is_active().unwrap_or(false) {
+            return Err("shut the VM down first".into());
+        }
+        let name = d.get_name().map_err(e)?;
+        let xml = d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?;
+        let doc = roxmltree::Document::parse(&xml).map_err(|x| x.to_string())?;
+        let disks: Vec<String> = doc
+            .descendants()
+            .filter(|n| n.has_tag_name("disk") && n.attribute("device") == Some("disk"))
+            .filter(|n| !n.children().any(|c| c.has_tag_name("readonly") || c.has_tag_name("shareable")))
+            .filter_map(|n| n.children().find(|c| c.has_tag_name("source"))?.attribute("file").map(String::from))
+            .collect();
+        d.undefine_flags(
+            sys::VIR_DOMAIN_UNDEFINE_NVRAM
+                | sys::VIR_DOMAIN_UNDEFINE_TPM
+                | sys::VIR_DOMAIN_UNDEFINE_SNAPSHOTS_METADATA
+                | sys::VIR_DOMAIN_UNDEFINE_CHECKPOINTS_METADATA,
+        )
+        .map_err(e)?;
+        let mut kept = Vec::new();
+        if !delete_disks {
+            return Ok(kept);
+        }
+        let users = crate::storage::disk_users(&c);
+        for path in disks {
+            if users.iter().any(|(f, vm)| *f == path && *vm != name) {
+                kept.push(format!("{path} (used by another VM)"));
+                continue;
+            }
+            match virt::storage_vol::StorageVol::lookup_by_path(&c, &path) {
+                Ok(v) => {
+                    if let Err(err) = v.delete(0) {
+                        kept.push(format!("{path} ({err})"));
+                    }
+                }
+                Err(_) => kept.push(format!("{path} (not in a storage pool)")),
+            }
+        }
+        Ok(kept)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
 #[tauri::command]
 pub async fn list_domains(state: State<'_, AppState>, conn_id: String) -> CmdResult<Vec<DomainInfo>> {
     let c = state.conn(&conn_id)?;

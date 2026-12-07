@@ -28,8 +28,8 @@ use virt::sys;
 
 use crate::libvirt::{lookup, AppState, CmdResult};
 
-type Reader = Box<dyn AsyncRead + Unpin + Send>;
-type Writer = Box<dyn AsyncWrite + Unpin + Send>;
+pub(crate) type Reader = Box<dyn AsyncRead + Unpin + Send>;
+pub(crate) type Writer = Box<dyn AsyncWrite + Unpin + Send>;
 
 /// Listener shuts down after this long with no open WebSocket.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -52,10 +52,14 @@ struct Graphics {
 }
 
 fn parse_graphics(xml: &str) -> CmdResult<Graphics> {
+    // prefer VNC (better client), then SPICE
+    parse_graphics_of(xml, &["vnc", "spice"])
+}
+
+fn parse_graphics_of(xml: &str, kinds: &[&str]) -> CmdResult<Graphics> {
     let doc = roxmltree::Document::parse(xml).map_err(|x| x.to_string())?;
     let all: Vec<_> = doc.descendants().filter(|n| n.has_tag_name("graphics")).collect();
-    // prefer VNC (better client), then SPICE
-    let (idx, g) = ["vnc", "spice"]
+    let (idx, g) = kinds
         .iter()
         .find_map(|t| all.iter().enumerate().find(|(_, n)| n.attribute("type") == Some(*t)))
         .ok_or("this VM has no VNC or SPICE display")?;
@@ -182,6 +186,17 @@ fn remote_relay(host: &str, port: u16) -> CmdResult<String> {
         "sh -c 'command -v nc >/dev/null && exec nc {host} {port}; command -v socat >/dev/null && exec socat - TCP:{host}:{port}; \
 echo \"this server blocks SSH forwarding and has neither nc nor socat\" >&2; exit 1'"
     ))
+}
+
+/// A fresh socket to the VM's SPICE display (for extra channels such as USB
+/// redirection), plus the display password if it has one.
+pub(crate) async fn open_spice(conn: Arc<Connect>, uuid: &str) -> CmdResult<(Reader, Writer, String)> {
+    let uri = conn.get_uri().map_err(|x| x.to_string())?;
+    let xml = lookup(&conn, uuid)?.get_xml_desc(sys::VIR_DOMAIN_XML_SECURE).map_err(|x| x.to_string())?;
+    let g = parse_graphics_of(&xml, &["spice"]).map_err(|_| "this VM has no SPICE display".to_string())?;
+    let pw = g.password.clone().unwrap_or_default();
+    let (r, w) = open_backend(conn, &uri, uuid, &g).await?;
+    Ok((r, w, pw))
 }
 
 async fn open_backend(conn: Arc<Connect>, uri: &str, uuid: &str, g: &Graphics) -> CmdResult<(Reader, Writer)> {

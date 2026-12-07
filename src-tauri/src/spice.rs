@@ -177,5 +177,49 @@ mod tests {
         let (mut r2, mut w2) = s2.into_split();
         link(&mut r2, &mut w2, session, CHANNEL_USBREDIR, 0, "").await.unwrap();
         eprintln!("usbredir channel 0 linked");
+        // keep the main channel serviced while waiting for usbredir data
+        for _ in 0..5 {
+            tokio::select! {
+                m = read_msg(&mut r2) => { eprintln!("usbredir msg: {:?}", m.map(|(k, b)| (k, b.len()))); break; }
+                m = read_msg(&mut r) => { let (k, b) = m.unwrap(); eprintln!("main msg {k} len {}", b.len()); handle_common(&mut wr, k, &b, &mut acks).await.unwrap(); }
+                _ = tokio::time::sleep(std::time::Duration::from_secs(3)) => { eprintln!("usbredir: no data in 3 s"); break; }
+            }
+        }
+    }
+
+    /// Same as above but through virDomainOpenGraphicsFD (what the app uses locally).
+    /// APUAMA_VM=<name> cargo test --lib -- --ignored spice_usbredir_fd
+    #[tokio::test]
+    #[ignore]
+    async fn spice_usbredir_fd() {
+        use std::os::fd::FromRawFd;
+        let c = virt::connect::Connect::open(Some("qemu:///system")).unwrap();
+        let d = virt::domain::Domain::lookup_by_name(&c, &std::env::var("APUAMA_VM").unwrap()).unwrap();
+        let sock = || {
+            let fd = d.open_graphics_fd(0, virt::sys::VIR_DOMAIN_OPEN_GRAPHICS_SKIPAUTH).unwrap();
+            let s = unsafe { std::os::unix::net::UnixStream::from_raw_fd(fd as i32) };
+            s.set_nonblocking(true).unwrap();
+            tokio::net::UnixStream::from_std(s).unwrap().into_split()
+        };
+        let (mut r, w) = sock();
+        let mut wr = Writer::new(w);
+        link(&mut r, &mut wr.w, 0, CHANNEL_MAIN, 0, "").await.unwrap();
+        let mut acks = (0, 0);
+        let session = loop {
+            let (kind, body) = read_msg(&mut r).await.unwrap();
+            if kind == MSG_MAIN_INIT {
+                break u32::from_le_bytes(body[0..4].try_into().unwrap());
+            }
+            handle_common(&mut wr, kind, &body, &mut acks).await.unwrap();
+        };
+        if std::env::var("APUAMA_ATTACH").is_ok() {
+            wr.send(104, &[]).await.unwrap(); // SPICE_MSGC_MAIN_ATTACH_CHANNELS, as spice-html5 does
+            eprintln!("fd: sent ATTACH_CHANNELS");
+        }
+        let (mut r2, mut w2) = sock();
+        link(&mut r2, &mut w2, session, CHANNEL_USBREDIR, 0, "").await.unwrap();
+        eprintln!("fd: usbredir linked, session {session:#x}");
+        let m = tokio::time::timeout(std::time::Duration::from_secs(3), read_msg(&mut r2)).await;
+        eprintln!("fd: usbredir first msg: {:?}", m.map(|x| x.map(|(k, b)| (k, b.len()))));
     }
 }

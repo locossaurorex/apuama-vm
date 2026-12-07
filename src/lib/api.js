@@ -83,3 +83,10 @@ export const serialApi = {
   open: (connId, uuid) => invoke('open_serial', { connId, uuid }),
   add: (connId, uuid) => invoke('add_serial', { connId, uuid }),
 };
+
+export const usbApi = {
+  listLocal: () => invoke('usb_list_local'),
+  redirect: (connId, uuid, session, bus, addr) => invoke('usb_redirect', { connId, uuid, session, bus, addr }),
+  stop: (id) => invoke('usb_stop', { id }),
+  active: (uuid) => invoke('usb_redirections', { uuid }),
+};

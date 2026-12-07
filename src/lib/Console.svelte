@@ -4,9 +4,9 @@
   import { untrack } from 'svelte';
   import RFB from '@novnc/novnc';
   import { SpiceMainConn, sendCtrlAltDel } from '../vendor/spice-html5/main.js';
-  import { Maximize, Keyboard, RefreshCw, Expand, Volume2, VolumeX, Camera } from '@lucide/svelte';
+  import { Maximize, Keyboard, RefreshCw, Expand, Volume2, VolumeX, Camera, Usb } from '@lucide/svelte';
   import { save as saveDialog } from '@tauri-apps/plugin-dialog';
-  import { api } from './api.js';
+  import { api, usbApi } from './api.js';
   import { toast, friendlyError } from './store.svelte.js';
   import MediaCard from './MediaCard.svelte';
   let { connId, dom } = $props();
@@ -147,6 +147,34 @@
     try { await api.sendKeys(connId, uuid, combo[1]); } catch (err) { toast(friendlyError(String(err))); }
   }
 
+  // USB redirection (SPICE): local devices forwarded into the VM
+  let usbOpen = $state(false);
+  let usbDevs = $state([]);
+  let usbActive = $state([]);
+  let usbBusy = $state('');
+  async function usbRefresh() {
+    try {
+      [usbDevs, usbActive] = await Promise.all([usbApi.listLocal(), usbApi.active(uuid)]);
+    } catch (err) {
+      toast(friendlyError(String(err)));
+      usbOpen = false;
+    }
+  }
+  async function usbToggle(d) {
+    const act = usbActive.find((a) => a.bus === d.bus && a.addr === d.addr);
+    usbBusy = `${d.bus}:${d.addr}`;
+    try {
+      if (act) await usbApi.stop(act.id);
+      else await usbApi.redirect(connId, uuid, client?.obj?.connection_id ?? 0, d.bus, d.addr);
+      await new Promise((r) => setTimeout(r, 300));
+    } catch (err) {
+      toast(friendlyError(String(err)));
+    } finally {
+      usbBusy = '';
+      usbRefresh();
+    }
+  }
+
   let shooting = $state(false); // one save dialog at a time
   async function screenshot() {
     if (shooting) return;
@@ -201,6 +229,28 @@
         {#if muted}<VolumeX size={14} />{:else}<Volume2 size={14} />{/if}
       </button>
     {/if}
+    {#if kind === 'spice'}
+      <div class="usbwrap">
+        <button class="btn ghost sm" class:on={usbOpen} disabled={status !== 'connected'} onclick={() => { usbOpen = !usbOpen; if (usbOpen) usbRefresh(); }}
+          title={t('usb.title')}><Usb size={14} />{#if usbActive.length} {usbActive.length}{/if}</button>
+        {#if usbOpen}
+          <div class="usbpop">
+            <div class="uh">{t('usb.title')}</div>
+            {#each usbDevs as d (d.bus + ':' + d.addr)}
+              {@const on = usbActive.some((a) => a.bus === d.bus && a.addr === d.addr)}
+              <label class="ud" class:on>
+                <input type="checkbox" checked={on} disabled={usbBusy === `${d.bus}:${d.addr}`} onchange={() => usbToggle(d)} />
+                <span class="un">{d.name || t('pt.unnamed')}</span>
+                <span class="ui">{d.vid}:{d.pid}</span>
+              </label>
+            {:else}
+              <p class="ue">{t('pt.nothing')}</p>
+            {/each}
+            <small>{t('usb.hint')}</small>
+          </div>
+        {/if}
+      </div>
+    {/if}
     <MediaCard {connId} {dom} compact />
     <button class="btn ghost sm" disabled={status !== 'connected'} onclick={ctrlAltDel}><Keyboard size={14} /> Ctrl+Alt+Del</button>
     <select class="keys" disabled={!live} onchange={sendCombo} title={t('con.sendKeys')} aria-label={t('con.sendKeys')}>
@@ -225,6 +275,16 @@
   .console { display: flex; flex-direction: column; height: 100%; gap: 12px; }
   .bar { display: flex; align-items: center; gap: 8px; }
   .sp { flex: 1; }
+  .usbwrap { position: relative; }
+  .usbpop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: 340px; max-height: 360px; overflow: auto; padding: 10px;
+    background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 4px; }
+  .uh { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); padding: 2px 4px 6px; }
+  .ud { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .ud:hover { background: var(--surface-2); } .ud.on { color: var(--ok); }
+  .un { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ui { font-family: ui-monospace, monospace; font-size: 11px; color: var(--text-3); }
+  .ue { margin: 4px; font-size: 12.5px; color: var(--text-3); }
+  .usbpop small { font-size: 11px; color: var(--text-3); padding: 6px 4px 2px; }
   .keys { background: transparent; color: var(--text-2); border: 1px solid var(--border-strong); border-radius: 10px; padding: 5px 8px; font: inherit; font-size: 12.5px; }
   .st { font-size: 12px; color: var(--text-3); display: flex; align-items: center; gap: 8px; }
   .st.connected { color: var(--ok); } .st.error { color: var(--danger); }

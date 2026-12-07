@@ -186,6 +186,8 @@ SpiceMainConn.prototype.process_channel_message = function(msg)
                 this.playback = new SpicePlaybackConn(conn);
             else if (chans.channels[i].type == Constants.SPICE_CHANNEL_PORT)
                 this.ports.push(new SpicePortConn(conn));
+            else if (chans.channels[i].type == Constants.SPICE_CHANNEL_USBREDIR)
+                ; /* Apuama: left free for the native USB redirection in the app backend */
             else
             {
                 if (! ("extra_channels" in this))

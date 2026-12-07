@@ -13,6 +13,7 @@ mod serial;
 mod snapshots;
 mod spice;
 mod storage;
+mod usbredir;
 
 pub fn run() {
     tauri::Builder::default()
@@ -36,6 +37,10 @@ pub fn run() {
             console::open_console,
             serial::open_serial,
             serial::add_serial,
+            usbredir::usb_list_local,
+            usbredir::usb_redirect,
+            usbredir::usb_stop,
+            usbredir::usb_redirections,
             create::create_options,
             create::create_vm,
             iso::iso_catalog,

@@ -1,1 +1,1 @@
-Vendored from https://gitlab.freedesktop.org/spice/spice-html5 at commit 85262d0a4f9c0d9996575e0afa57d680fcf5bd6f. LGPL-3.0-or-later (see COPYING.LESSER). Unmodified.
+Vendored from https://gitlab.freedesktop.org/spice/spice-html5 at commit 85262d0a4f9c0d9996575e0afa57d680fcf5bd6f. LGPL-3.0-or-later (see COPYING.LESSER). Modified by Apuama: main.js no longer opens USB redirection (usbredir) channels, which the server allows one client each, so the app backend can attach to them. All other files unmodified.

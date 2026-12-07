@@ -43,6 +43,7 @@ virt-manager is used as a **behavioural reference** (which XML to generate, sens
   - disks: add (pool + bus), grow, remove (optionally deleting the file)
   - network cards: add, remove, plug/unplug the virtual cable
   - removable media: insert, change, eject ISO (live)
+  - **USB redirection over SPICE** — plug a USB device of the computer running Apuama into the VM from the console (needs libusbredirhost; your user must be able to open the device, e.g. the `plugdev` group)
   - **USB passthrough** (hot-plug; `startupPolicy='optional'` so the VM still boots when the device is unplugged)
   - **PCI passthrough** with IOMMU groups and warnings for devices the host is using (GPU, USB controller, storage, NIC)
 - **Snapshots** — external snapshots, so they work with UEFI VMs (libvirt refuses internal ones there); running VMs keep their memory state and come back exactly where they were
@@ -135,7 +136,7 @@ Contributions, bug reports and ideas are welcome — please open an issue.
 
 Apuama is licensed under the **GNU General Public License v2.0 or later** (see [LICENSE](LICENSE)).
 
-It bundles [spice-html5](https://gitlab.freedesktop.org/spice/spice-html5) (LGPL-3.0-or-later) unmodified in `src/vendor/spice-html5`; as a combined work, distributed builds are therefore covered by the GPL v3. It also uses [noVNC](https://github.com/novnc/noVNC) (MPL-2.0), [libvirt](https://libvirt.org) via the [`virt`](https://crates.io/crates/virt) crate, [Tauri](https://tauri.app), [Svelte](https://svelte.dev) and [Lucide](https://lucide.dev) icons.
+It bundles [spice-html5](https://gitlab.freedesktop.org/spice/spice-html5) (LGPL-3.0-or-later) in `src/vendor/spice-html5`, with one small change documented in its `VENDORED.md`; as a combined work, distributed builds are therefore covered by the GPL v3. It also uses [noVNC](https://github.com/novnc/noVNC) (MPL-2.0), [libvirt](https://libvirt.org) via the [`virt`](https://crates.io/crates/virt) crate, [Tauri](https://tauri.app), [Svelte](https://svelte.dev) and [Lucide](https://lucide.dev) icons.
 
 ---
 

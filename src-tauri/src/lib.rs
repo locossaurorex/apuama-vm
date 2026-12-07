@@ -11,6 +11,7 @@ mod networks;
 mod passthrough;
 mod serial;
 mod snapshots;
+mod spice;
 mod storage;
 
 pub fn run() {

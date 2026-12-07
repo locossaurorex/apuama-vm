@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 export const api = {
+  screenshot: (connId, uuid, path) => invoke('screenshot_vm', { connId, uuid, path }),
   sendKeys: (connId, uuid, keys) => invoke('send_keys', { connId, uuid, keys }),
   renameVm: (connId, uuid, name) => invoke('rename_vm', { connId, uuid, name }),
   deleteVm: (connId, uuid, deleteDisks) => invoke('delete_vm', { connId, uuid, deleteDisks }),

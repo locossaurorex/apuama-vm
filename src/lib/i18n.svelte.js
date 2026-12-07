@@ -61,7 +61,7 @@ const en = {
   'media.image': 'Image',
   // console
   'con.idle': 'Disconnected', 'con.connecting': 'Connecting…', 'con.connected': 'Connected', 'con.error': 'Error',
-  'con.fit': 'Fit resolution', 'con.fitHint': 'Ask the guest SPICE agent to match the window size', 'con.reconnect': 'Reconnect', 'con.sendKeys': 'Send keys', 'con.mute': 'Mute guest audio', 'con.unmute': 'Unmute guest audio',
+  'con.fit': 'Fit resolution', 'con.fitHint': 'Ask the guest SPICE agent to match the window size', 'con.reconnect': 'Reconnect', 'con.sendKeys': 'Send keys', 'con.screenshot': 'Save screenshot', 'con.shotSaved': 'Screenshot saved to {p}', 'con.mute': 'Mute guest audio', 'con.unmute': 'Unmute guest audio',
   'con.off': 'The VM is shut off.', 'con.vncLost': 'VNC connection lost', 'con.vncPassword': 'VNC password',
   'con.password': 'Password', 'con.connect': 'Connect',
   // xml
@@ -242,7 +242,7 @@ const pt = {
   'media.remoteTitle': 'Inserir mídia', 'media.remoteMsg': 'Conexão remota: informe o caminho do arquivo no servidor.', 'media.path': 'Caminho',
   'media.image': 'Imagem',
   'con.idle': 'Desconectado', 'con.connecting': 'Conectando…', 'con.connected': 'Conectado', 'con.error': 'Erro',
-  'con.fit': 'Ajustar resolução', 'con.fitHint': 'Pede ao agente SPICE do convidado para ajustar a resolução à janela', 'con.reconnect': 'Reconectar', 'con.sendKeys': 'Enviar teclas', 'con.mute': 'Silenciar áudio do convidado', 'con.unmute': 'Ativar áudio do convidado',
+  'con.fit': 'Ajustar resolução', 'con.fitHint': 'Pede ao agente SPICE do convidado para ajustar a resolução à janela', 'con.reconnect': 'Reconectar', 'con.sendKeys': 'Enviar teclas', 'con.screenshot': 'Salvar captura de tela', 'con.shotSaved': 'Captura salva em {p}', 'con.mute': 'Silenciar áudio do convidado', 'con.unmute': 'Ativar áudio do convidado',
   'con.off': 'A VM está desligada.', 'con.vncLost': 'Conexão VNC perdida', 'con.vncPassword': 'Senha VNC',
   'con.password': 'Senha', 'con.connect': 'Conectar',
   'xml.hint': 'Configuração persistente (inativa) do domínio', 'xml.discard': 'Descartar', 'xml.apply': 'Aplicar',

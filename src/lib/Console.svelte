@@ -4,7 +4,8 @@
   import { untrack } from 'svelte';
   import RFB from '@novnc/novnc';
   import { SpiceMainConn, sendCtrlAltDel } from '../vendor/spice-html5/main.js';
-  import { Maximize, Keyboard, RefreshCw, Expand, Volume2, VolumeX } from '@lucide/svelte';
+  import { Maximize, Keyboard, RefreshCw, Expand, Volume2, VolumeX, Camera } from '@lucide/svelte';
+  import { save as saveDialog } from '@tauri-apps/plugin-dialog';
   import { api } from './api.js';
   import { toast, friendlyError } from './store.svelte.js';
   import MediaCard from './MediaCard.svelte';
@@ -146,6 +147,26 @@
     try { await api.sendKeys(connId, uuid, combo[1]); } catch (err) { toast(friendlyError(String(err))); }
   }
 
+  let shooting = $state(false); // one save dialog at a time
+  async function screenshot() {
+    if (shooting) return;
+    shooting = true;
+    try { await doScreenshot(); } finally { shooting = false; }
+  }
+  async function doScreenshot() {
+    const p = (n) => String(n).padStart(2, '0');
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+    const path = await saveDialog({ defaultPath: `${dom.name}-${stamp}.png`, filters: [{ name: 'PNG', extensions: ['png'] }] });
+    if (!path) return;
+    try {
+      await api.screenshot(connId, uuid, path);
+      toast(t('con.shotSaved', { p: path }), 'ok');
+    } catch (err) {
+      toast(friendlyError(String(err)));
+    }
+  }
+
   function ctrlAltDel() {
     if (client?.kind === 'vnc') client.obj.sendCtrlAltDel();
     else if (client?.kind === 'spice') sendCtrlAltDel(client.obj);
@@ -187,6 +208,7 @@
       {#each COMBOS as [label], i}<option value={i}>{label}</option>{/each}
     </select>
     <button class="btn ghost sm" onclick={open}><RefreshCw size={14} /> {t('con.reconnect')}</button>
+    <button class="btn ghost sm" disabled={!live || shooting} onclick={screenshot} title={t('con.screenshot')} aria-label={t('con.screenshot')}><Camera size={14} /></button>
     <button class="btn ghost sm" onclick={() => wrap.requestFullscreen()}><Maximize size={14} /></button>
   </div>
   <div class="wrap" class:spice={kind === 'spice'} bind:this={wrap}>

@@ -284,6 +284,33 @@ pub async fn send_keys(state: State<'_, AppState>, conn_id: String, uuid: String
         .map_err(e)
 }
 
+/// Save a screenshot of the VM's display to a local file (the user picked the path).
+/// libvirt 10 + QEMU 8 deliver PNG; returns the MIME type it reported.
+// shortcut: older QEMU sends PPM, written as-is under the chosen name; convert if that matters
+#[tauri::command]
+pub async fn screenshot_vm(state: State<'_, AppState>, conn_id: String, uuid: String, path: String) -> CmdResult<String> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<String> {
+        let d = lookup(&c, &uuid)?;
+        let st = virt::stream::Stream::new(&c, 0).map_err(e)?;
+        let mime = d.screenshot(&st, 0, 0).map_err(e)?;
+        let mut data = Vec::new();
+        let mut buf = vec![0u8; 256 << 10];
+        loop {
+            let n = st.recv(&mut buf).map_err(e)?;
+            if n == 0 {
+                break;
+            }
+            data.extend_from_slice(&buf[..n]);
+        }
+        st.finish().map_err(e)?;
+        std::fs::write(&path, &data).map_err(|x| format!("{path}: {x}"))?;
+        Ok(mime)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
 /// Rename a shut-off VM (libvirt refuses it while running).
 #[tauri::command]
 pub async fn rename_vm(state: State<'_, AppState>, conn_id: String, uuid: String, name: String) -> CmdResult<()> {

@@ -13,7 +13,7 @@
   let busy = $state('');
 
   async function load() {
-    try { snaps = await snapApi.list(connId, uuid); } catch (e) { toast(e); }
+    try { snaps = await snapApi.list(connId, uuid); } catch (e) { toast(friendlyError(String(e))); }
   }
   $effect(() => { uuid; untrack(load); });
 

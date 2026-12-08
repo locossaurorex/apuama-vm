@@ -39,7 +39,7 @@
       if (info.kind === 'vnc') openVnc(info); else openSpice(info);
     } catch (e) {
       status = 'error';
-      error = String(e);
+      error = friendlyError(String(e));
     }
   }
 
@@ -296,5 +296,5 @@
   .wrap.spice .screen { position: absolute; left: 50%; top: 50%; transform-origin: center; }
   .wrap.spice .screen :global(canvas) { display: block; outline: none; }
   .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); padding: 24px; text-align: center; }
-  .msg.err { color: var(--danger); }
+  .msg.err { color: var(--danger); white-space: pre-line; }
 </style>

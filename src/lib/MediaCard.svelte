@@ -14,7 +14,7 @@
   let local = $derived(connId.split('://')[1]?.startsWith('/') ?? false);
 
   async function load() {
-    try { media = await devApi.listMedia(connId, uuid); } catch (e) { toast(e); }
+    try { media = await devApi.listMedia(connId, uuid); } catch (e) { toast(friendlyError(String(e))); }
   }
   $effect(() => { uuid; untrack(load); });
 

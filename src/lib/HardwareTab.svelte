@@ -41,7 +41,7 @@
       ];
       bootDirty = false;
     } catch (e) {
-      toast(e);
+      toast(friendlyError(String(e)));
     }
   }
   $effect(() => {

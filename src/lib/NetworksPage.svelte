@@ -13,7 +13,7 @@
   let form = $state(null);
 
   async function load() {
-    try { nets = await netApi.list(connId); } catch (e) { toast(e); }
+    try { nets = await netApi.list(connId); } catch (e) { toast(friendlyError(String(e))); }
   }
   $effect(() => {
     connId;

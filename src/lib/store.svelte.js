@@ -128,21 +128,46 @@ export function friendlyError(msg) {
     [/Network '([^']+)' is not active/i, 'err.network'],
     [/unable to find any master var store for loader: (\S+)/i, 'err.firmware'],
     [/cannot execute binary (\S+): (Permission denied|Permissão negada)/i, 'err.apparmor'],
-    [/domain is not running/i, 'err.notRunning'],
+    [/domain is not running|^the VM is not running/i, 'err.notRunning'],
     [HOST_KEY_RE, 'err.hostKey'],
     [/no polkit agent available|org\.libvirt\.unix\.manage/i, 'err.polkit'],
     // Apuama's own backend errors are English; translate the common ones
     [/^invalid name/i, 'err.badName'],
-    [/already exists$/i, 'err.exists'],
+    [/^a VM named "([^"]+)" already exists$/i, 'err.exists'],
+    [/^a shared folder tagged "([^"]+)" already exists$/i, 'err.shareExists'],
+    [/^invalid tag/i, 'err.badTag'],
+    [/^invalid MAC address: (.*)$/i, 'err.badMac'],
+    [/^invalid key combination/i, 'err.badKeys'],
+    [/^invalid values$/i, 'err.badResources'],
+    [/^prefix must be between/i, 'err.prefix'],
+    [/^the (?:folder )?path must be absolute/i, 'err.absPath'],
+    [/^provide a disk size or an existing disk/i, 'err.needDisk'],
     [/^shrinking a disk/i, 'err.shrink'],
+    [/^shut the VM down/i, 'err.shutDown'],
+    [/^the VM has no writable disk to snapshot/i, 'err.noSnapDisk'],
     [/^this VM has no VNC or SPICE/i, 'err.noDisplay'],
+    [/^this VM has no serial port/i, 'err.noSerial'],
     [/does not listen on a TCP port/i, 'err.noTcpRemote'],
     [/^volume in use by: (.+)$/i, 'err.volInUse'],
+    [/^checksum mismatch for (\S+):/i, 'err.checksum'],
+    [/^download interrupted \((\d+) of (\d+) bytes\)/i, 'err.downloadCut'],
+    [/^download failed: (.*)$/i, 'err.download'],
+    [/^this USB device is already redirected/i, 'err.usbBusy'],
+    [/^(?:libusb_init|usbredirhost_open) failed/i, 'err.usbHost'],
+    [/^SPICE: permission denied/i, 'err.spiceAuth'],
+    [/^SPICE: /, 'err.spice'],
+    // live migration (migrate.rs)
+    [/^choose a different host/i, 'err.sameHost'],
+    [/^the destination already has a VM "([^"]+)"/i, 'err.destExists'],
+    [/^storage pool "([^"]+)" is not active on the destination/i, 'err.destPool'],
+    [/^pool "([^"]+)" on the destination already has a volume "([^"]+)"/i, 'err.destVol'],
+    [/^not enough space in pool "([^"]+)": needs (\d+) GiB, has (\d+) GiB/i, 'err.noSpace'],
+    [/^disk (\S+) has snapshots/i, 'err.diskSnapshots'],
   ];
   for (const [re, key] of rules) {
     const m = msg.match(re);
     if (m) {
-      const nice = t(key, { v: m[1] ?? '' });
+      const nice = t(key, { v: m[1] ?? '', w: m[2] ?? '', x: m[3] ?? '' });
       return nice === msg ? msg : `${nice}\n\n${msg}`;
     }
   }

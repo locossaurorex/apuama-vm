@@ -49,7 +49,7 @@
       pool = o.pools.filter((p) => p.active).sort((a, b) => b.available_bytes - a.available_bytes)[0]?.name ?? '';
       network = o.networks.find((n) => n.name === 'default' && n.active)?.name ?? o.networks.find((n) => n.active)?.name ?? '';
       if (!o.emulator) toast(t('wiz.noQemu'));
-    }).catch((e) => toast(e));
+    }).catch((e) => toast(friendlyError(String(e))));
   });
 
   function applyProfile(p, m = null) {

@@ -19,7 +19,7 @@
   async function load() {
     try {
       [attached, host] = await Promise.all([ptApi.list(connId, uuid), ptApi.hostDevices(connId)]);
-    } catch (e) { toast(e); }
+    } catch (e) { toast(friendlyError(String(e))); }
   }
   $effect(() => { uuid; untrack(load); });
 

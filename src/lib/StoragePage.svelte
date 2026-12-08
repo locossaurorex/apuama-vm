@@ -27,12 +27,12 @@
     try {
       pools = await storageApi.pools(connId);
       if (!pools.find((p) => p.name === sel)) sel = pools.find((p) => p.active)?.name ?? pools[0]?.name ?? null;
-    } catch (e) { toast(e); }
+    } catch (e) { toast(friendlyError(String(e))); }
   }
   async function loadVols() {
     vols = [];
     if (!pool?.active) return;
-    try { vols = await storageApi.volumes(connId, pool.name); } catch (e) { toast(e); }
+    try { vols = await storageApi.volumes(connId, pool.name); } catch (e) { toast(friendlyError(String(e))); }
   }
   $effect(() => { connId; untrack(loadPools); });
   $effect(() => { sel; pool?.active; q = ''; untrack(loadVols); });

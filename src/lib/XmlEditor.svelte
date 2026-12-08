@@ -3,7 +3,7 @@
   import { untrack } from 'svelte';
   import { Save, RotateCcw } from '@lucide/svelte';
   import { api } from './api.js';
-  import { toast } from './store.svelte.js';
+  import { toast, friendlyError } from './store.svelte.js';
   let { connId, dom } = $props();
   let original = $state('');
   let text = $state('');
@@ -11,14 +11,14 @@
 
   async function load() {
     try { original = text = await api.getXml(connId, uuid, true); }
-    catch (e) { toast(e); }
+    catch (e) { toast(friendlyError(String(e))); }
   }
   async function save() {
     try {
       await api.defineXml(connId, text);
       toast(dom.state === 'running' ? t('xml.savedNextBoot') : t('xml.saved'), 'ok');
       await load();
-    } catch (e) { toast(e); }
+    } catch (e) { toast(friendlyError(String(e))); }
   }
   // `dom` is replaced on every 2 s poll: key the reload on the uuid only
   let uuid = $derived(dom.uuid);

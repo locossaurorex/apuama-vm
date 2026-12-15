@@ -65,6 +65,7 @@
     dir: !!newPool.path,
     nfs: !!newPool.path && !!newPool.host && !!newPool.export,
     lvm: !!newPool.device,
+    zfs: !!newPool.device,
     iscsi: !!newPool.host && !!newPool.device,
   }[newPool.kind] ?? false));
   const createPool = () => run(async () => { await storageApi.createPool(connId, newPool); sel = newPool.name; newPool = null; }, t('st.poolCreated', { n: newPool.name }));
@@ -114,13 +115,15 @@
       <label>{t('st.poolName')}<input bind:value={newPool.name} placeholder="vms" /></label>
       <label>{t('st.poolKind')}<select bind:value={newPool.kind}>
         <option value="dir">{t('st.kindDir')}</option><option value="nfs">{t('st.kindNfs')}</option>
-        <option value="lvm">{t('st.kindLvm')}</option><option value="iscsi">{t('st.kindIscsi')}</option>
+        <option value="lvm">{t('st.kindLvm')}</option><option value="iscsi">{t('st.kindIscsi')}</option><option value="zfs">{t('st.kindZfs')}</option>
       </select></label>
       {#if newPool.kind === 'nfs' || newPool.kind === 'iscsi'}
         <label>{newPool.kind === 'nfs' ? t('st.nfsHost') : t('st.iscsiHost')}<input bind:value={newPool.host} placeholder="192.168.1.5" /></label>
       {/if}
       {#if newPool.kind === 'nfs'}
         <label>{t('st.nfsExport')}<input bind:value={newPool.export} placeholder="/srv/vms" /></label>
+      {:else if newPool.kind === 'zfs'}
+        <label>{t('st.zpool')}<input bind:value={newPool.device} placeholder="tank" /></label>
       {:else if newPool.kind === 'lvm'}
         <label>{t('st.vgName')}<input bind:value={newPool.device} placeholder="vg0" /></label>
       {:else if newPool.kind === 'iscsi'}
@@ -132,7 +135,7 @@
             {#if local && newPool.kind !== 'nfs'}<button class="btn" onclick={browsePool}><FolderOpen size={15} /></button>{/if}</div>
         </label>
       {/if}
-      <small>{t({ nfs: 'st.nfsHint', lvm: 'st.lvmHint', iscsi: 'st.iscsiHint' }[newPool.kind] ?? 'st.poolHint')}</small>
+      <small>{t({ nfs: 'st.nfsHint', lvm: 'st.lvmHint', iscsi: 'st.iscsiHint', zfs: 'st.zfsHint' }[newPool.kind] ?? 'st.poolHint')}</small>
       <div class="fbtn">
         <button class="btn ghost sm" onclick={() => (newPool = null)}>{t('common.cancel')}</button>
         <button class="btn primary sm" disabled={busy || !newPool.name || !poolReady} onclick={createPool}>{t('st.create')}</button>
@@ -200,7 +203,7 @@
             <div class="vform">
               <label>{t('st.volName')}<input bind:value={newVol.name} /></label>
               <label>{t('st.volSize')}<input type="number" min="1" bind:value={newVol.size_gib} /></label>
-              {#if pool.kind !== 'logical'}
+              {#if pool.kind !== 'logical' && pool.kind !== 'zfs'}
                 <label>{t('st.volFormat')}<select bind:value={newVol.format}>
                   <option value="qcow2">{t('st.qcow2')}</option><option value="raw">{t('st.raw')}</option>
                 </select></label>
@@ -213,8 +216,8 @@
           {:else if pool.kind === 'iscsi'}
             <p class="empty">{t('st.iscsiVols')}</p>
           {:else}
-            <button class="btn sm addvol" disabled={busy} onclick={() => (newVol = { name: pool.kind === 'logical' ? 'lv1' : 'disk.qcow2', size_gib: 20, format: 'qcow2' })}><Plus size={14} /> {t('st.newVolume')}</button>
-            {#if pool.kind !== 'logical'}<button class="btn sm" disabled={busy} onclick={uploadVol}><Upload size={14} /> {t('st.upload')}</button>{/if}
+            <button class="btn sm addvol" disabled={busy} onclick={() => (newVol = { name: pool.kind === 'logical' ? 'lv1' : pool.kind === 'zfs' ? 'zvol1' : 'disk.qcow2', size_gib: 20, format: 'qcow2' })}><Plus size={14} /> {t('st.newVolume')}</button>
+            {#if pool.kind !== 'logical' && pool.kind !== 'zfs'}<button class="btn sm" disabled={busy} onclick={uploadVol}><Upload size={14} /> {t('st.upload')}</button>{/if}
             {#if xfer}<span class="xfer">{xfer.name} · {xfer.total ? Math.round((xfer.done / xfer.total) * 100) + '%' : '…'}</span>{/if}
           {/if}
         {/if}

@@ -149,6 +149,7 @@ export function friendlyError(msg) {
     [/^TRIM needs a virtio/i, 'err.trimIde'],
     [/^invalid NFS server name/i, 'err.nfsHost'],
     [/^invalid volume group name/i, 'err.vgName'],
+    [/^invalid ZFS pool name/i, 'err.zpool'],
     [/^invalid iSCSI (server|target) name/i, 'err.iscsi'],
     [/^volumes of an iSCSI pool are its LUNs/i, 'err.iscsiVols'],
     [/^invalid host bridge name/i, 'err.hostBridge'],

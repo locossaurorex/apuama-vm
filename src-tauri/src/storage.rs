@@ -123,6 +123,13 @@ fn pool_xml(p: &NewPool) -> CmdResult<String> {
             esc(&p.name), esc(&p.device), esc(&p.device)
         ));
     }
+    if p.kind == "zfs" {
+        // an existing zpool; its volumes are zvols
+        if !valid_name(&p.device) {
+            return Err("invalid ZFS pool name".into());
+        }
+        return Ok(format!("<pool type='zfs'><name>{}</name><source><name>{}</name></source></pool>", esc(&p.name), esc(&p.device)));
+    }
     if p.kind == "iscsi" {
         if !host_ok {
             return Err("invalid iSCSI server name".into());
@@ -250,8 +257,8 @@ pub async fn create_volume(state: State<'_, AppState>, conn_id: String, pool: St
         let kind = roxmltree::Document::parse(&p.get_xml_desc(0).map_err(e)?).ok().and_then(|d| d.root_element().attribute("type").map(String::from)).unwrap_or_default();
         let xml = match kind.as_str() {
             "iscsi" => return Err("volumes of an iSCSI pool are its LUNs; they cannot be created here".into()),
-            // logical volumes are raw block devices: no file format
-            "logical" => format!("<volume><name>{}</name><capacity unit='GiB'>{}</capacity></volume>", esc(&vol.name), vol.size_gib),
+            // logical volumes and zvols are raw block devices: no file format
+            "logical" | "zfs" => format!("<volume><name>{}</name><capacity unit='GiB'>{}</capacity></volume>", esc(&vol.name), vol.size_gib),
             _ => format!(
                 "<volume><name>{}</name><capacity unit='GiB'>{}</capacity><target><format type='{fmt}'/></target></volume>",
                 esc(&vol.name),
@@ -494,6 +501,9 @@ mod tests {
         let x = pool_xml(&i).unwrap();
         roxmltree::Document::parse(&x).unwrap();
         assert!(x.contains("type='iscsi'") && x.contains("device path='iqn.2024-01.com.example:disk1'") && x.contains("/dev/disk/by-path"), "{x}");
+        let z = pool_xml(&np("zfs")).unwrap();
+        roxmltree::Document::parse(&z).unwrap();
+        assert!(z.contains("type='zfs'") && z.contains("<source><name>vg0</name></source>"), "{z}");
         i.device = "iqn' evil".into();
         assert!(pool_xml(&i).is_err());
         let mut v = np("lvm");

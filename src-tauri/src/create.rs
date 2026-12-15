@@ -155,6 +155,9 @@ pub struct VmSpec {
     /// VNC instead of SPICE (no audio, USB redirection or clipboard agent)
     #[serde(default)]
     vnc: bool,
+    /// no installer media: boot from the network first (needs a network)
+    #[serde(default)]
+    pxe: bool,
 }
 
 pub(crate) fn valid_name(n: &str) -> bool {
@@ -218,7 +221,7 @@ fn build_xml(s: &VmSpec, emulator: &str, disk_path: &str) -> String {
         "    <disk type='file' device='disk'>\n      <driver name='qemu' type='{}' discard='unmap'/>\n      <source file='{}'/>\n      <target dev='{disk_dev}' bus='{disk_bus}'/>\n      <boot order='{}'/>\n    </disk>\n",
         disk_format(disk_path),
         esc(disk_path),
-        if s.iso.is_some() { 2 } else { 1 }
+        if s.iso.is_some() || s.pxe { 2 } else { 1 }
     );
     if let Some(iso) = &s.iso {
         let cd_dev = if virtio { "sda" } else { "sdb" };
@@ -229,7 +232,8 @@ fn build_xml(s: &VmSpec, emulator: &str, disk_path: &str) -> String {
     }
     x += "    <controller type='usb' model='qemu-xhci' ports='15'/>\n";
     if let Some(net) = &s.network {
-        x += &format!("    <interface type='network'>\n      <source network='{}'/>\n      <model type='{net_model}'/>\n    </interface>\n", esc(net));
+        let boot = if s.pxe { "      <boot order='1'/>\n" } else { "" };
+        x += &format!("    <interface type='network'>\n      <source network='{}'/>\n      <model type='{net_model}'/>\n{boot}    </interface>\n", esc(net));
     }
     x += "    <channel type='unix'>\n      <target type='virtio' name='org.qemu.guest_agent.0'/>\n    </channel>\n";
     if !s.vnc {
@@ -315,8 +319,22 @@ mod tests {
         VmSpec {
             name: "t<est>".into(), family, osinfo: Some("http://ubuntu.com/ubuntu/26.04".into()),
             vcpus: 2, memory_mib: 4096, disk_gib: Some(30), existing_disk: None, pool: "default".into(),
-            iso: Some("/tmp/a b.iso".into()), network: Some("default".into()), efi, tpm, start: false, vnc: false,
+            iso: Some("/tmp/a b.iso".into()), network: Some("default".into()), efi, tpm, start: false, vnc: false, pxe: false,
         }
+    }
+
+    #[test]
+    fn pxe_boots_from_the_network_first() {
+        let mut s = spec(Family::Linux, false, false);
+        s.pxe = true;
+        s.iso = None;
+        let x = build_xml(&s, "/usr/bin/qemu-system-x86_64", "/var/lib/libvirt/images/t.qcow2");
+        roxmltree::Document::parse(&x).expect("well-formed");
+        let doc = roxmltree::Document::parse(&x).unwrap();
+        let order = |tag: &str| doc.descendants().find(|n| n.has_tag_name(tag)).and_then(|n| n.descendants().find(|b| b.has_tag_name("boot"))).and_then(|b| b.attribute("order")).map(String::from);
+        assert_eq!(order("interface").as_deref(), Some("1"));
+        assert_eq!(order("disk").as_deref(), Some("2"));
+        assert!(!x.contains("cdrom"));
     }
 
     #[test]

@@ -79,6 +79,7 @@ export default {
   'st.upload': 'Subir archivo', 'st.download': 'Guardar en este equipo', 'st.volUploaded': 'Volumen "{n}" subido.', 'st.volDownloaded': 'Volumen "{n}" guardado.', 'err.emptyFile': 'El archivo está vacío.', 'err.volExists': 'Ya existe un volumen llamado "{v}" en este pool.',
   'hw.ioDefault': 'E/S: predeterminado', 'hw.ioHint': 'Modo de E/S asíncrona de este disco. native (con caché none) es lo habitual en discos rápidos; threads es el valor seguro.', 'hw.savedIo': 'Modo de E/S del disco guardado.',
   'err.ioNative': 'El modo de E/S "native" solo funciona con caché "none" o "directsync". Ajusta primero la caché.',
+  'wiz.pxe': 'Arranque por red (PXE)', 'wiz.pxeHint': 'Sin archivo de instalación: la VM arranca por la red (PXE)', 'wiz.pxeNote': 'La VM recibe un disco nuevo y vacío y arranca primero por la red, para que un servidor PXE/instalación en red instale el sistema. Elige el sistema operativo abajo.',
   'hw.cpuMem': 'Procesador y memoria', 'hw.vcpus': 'vCPU', 'hw.hostCpus': 'Host: {n} CPU lógicas', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Se aplica en el próximo arranque', 'hw.nextBootSuffix': ' Se aplica en el próximo arranque de la VM.',
   'hw.savedRes': 'CPU/memoria guardadas.', 'hw.bootOrder': 'Orden de arranque', 'hw.bootMenu': 'Menú de arranque', 'hw.savedBoot': 'Orden de arranque guardado.',

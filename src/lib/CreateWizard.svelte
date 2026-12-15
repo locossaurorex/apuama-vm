@@ -1,7 +1,7 @@
 <script>
   import { t } from './i18n.svelte.js';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
-  import { Disc, HardDrive, FolderOpen, Download, Cpu, MemoryStick, Check, ChevronLeft, ChevronRight, ShieldCheck, Sparkles } from '@lucide/svelte';
+  import { Disc, HardDrive, FolderOpen, Download, Cpu, MemoryStick, Check, ChevronLeft, ChevronRight, ShieldCheck, Sparkles, Network } from '@lucide/svelte';
   import { listen } from '@tauri-apps/api/event';
   import { createApi } from './api.js';
   import { app, refresh, toast, friendlyError, fmtMem } from './store.svelte.js';
@@ -99,9 +99,9 @@
   }
 
   let canNext = $derived(
-    step === 0 ? path.trim().length > 0 :
+    step === 0 ? source === 'pxe' || path.trim().length > 0 :
     step === 1 ? vcpus > 0 && memMib >= 256 && (source === 'disk' || (diskGib > 0 && !!pool)) :
-    /^[A-Za-z0-9._-]{1,64}$/.test(name) && !taken.has(name) && !!opts?.emulator
+    /^[A-Za-z0-9._-]{1,64}$/.test(name) && !taken.has(name) && !!opts?.emulator && (source !== 'pxe' || !!network)
   );
 
   async function create() {
@@ -110,10 +110,10 @@
       const spec = {
         name, family: profile.family, osinfo: profile.osinfo(match),
         vcpus, memory_mib: memMib,
-        disk_gib: source === 'iso' ? diskGib : null,
+        disk_gib: source !== 'disk' ? diskGib : null,
         existing_disk: source === 'disk' ? path : null,
         pool, iso: source === 'iso' ? path : null,
-        network: network || null, efi, tpm, start, vnc,
+        network: network || null, efi, tpm, start, vnc, pxe: source === 'pxe',
       };
       const uuid = await createApi.create(connId, spec);
       await refresh(connId);
@@ -155,18 +155,21 @@
           <button class="choice" class:on={source === 'iso'} onclick={() => { source = 'iso'; path = ''; detected = false; }}>
             <Disc size={22} /><b>{t('wiz.iso')}</b><span>{t('wiz.isoHint')}</span>
           </button>
+          <button class="choice" class:on={source === 'pxe'} onclick={() => { source = 'pxe'; path = ''; detected = false; }}>
+            <Network size={22} /><b>{t('wiz.pxe')}</b><span>{t('wiz.pxeHint')}</span>
+          </button>
           <button class="choice" class:on={source === 'disk'} onclick={() => { source = 'disk'; path = ''; detected = false; }}>
             <HardDrive size={22} /><b>{t('wiz.import')}</b><span>{t('wiz.importHint')}</span>
           </button>
         </div>
 
-        <label class="field">{source === 'iso' ? t('wiz.isoFile') : t('wiz.diskFile')}
+        {#if source !== 'pxe'}<label class="field">{source === 'iso' ? t('wiz.isoFile') : t('wiz.diskFile')}
           <div class="pathrow">
             <input bind:value={path} oninput={onPath} placeholder={source === 'iso' ? '/path/to/system.iso' : '/path/to/disk.qcow2'} />
             {#if opts?.local}<button class="btn" onclick={browse}><FolderOpen size={15} /> {t('wiz.browse')}</button>{/if}
           </div>
           {#if opts && !opts.local}<small>{t('wiz.remotePath')}</small>{/if}
-        </label>
+        </label>{:else}<p class="pxe">{t('wiz.pxeNote')}</p>{/if}
 
         {#if source === 'iso' && catalog.length}
           <div class="dl">
@@ -208,7 +211,7 @@
           <input type="range" min="512" max={maxMem} step="512" bind:value={memMib} />
           <small>{t('wiz.recommended', { os: osLabel(profile), v: fmtMem(profile.mem * 1024), h: fmtMem((opts?.host_memory_mib ?? 0) * 1024) })}</small>
         </div>
-        {#if source === 'iso'}
+        {#if source !== 'disk'}
           <div class="res">
             <div class="rhead"><HardDrive size={16} /> {t('wiz.disk')} <b>{diskGib} GiB</b></div>
             <input type="range" min="8" max={Math.max(64, Math.min(1024, Math.floor((poolInfo?.available_bytes ?? 0) / 2 ** 30)))} bind:value={diskGib} />
@@ -263,7 +266,7 @@
         <div class="summary">
           <div><span>{t('wiz.sumSystem')}</span>{osLabel(profile)}</div>
           <div><span>{t('wiz.sumCpuRam')}</span>{vcpus} vCPU · {fmtMem(memMib * 1024)}</div>
-          <div><span>{t('wiz.sumDisk')}</span>{source === 'iso' ? t('wiz.newDiskIn', { n: diskGib, p: pool }) : path.split('/').pop()}</div>
+          <div><span>{t('wiz.sumDisk')}</span>{source !== 'disk' ? t('wiz.newDiskIn', { n: diskGib, p: pool }) : path.split('/').pop()}</div>
           {#if source === 'iso'}<div><span>{t('wiz.sumInstaller')}</span>{path.split('/').pop()}</div>{/if}
           <div><span>{t('wiz.sumDisplay')}</span>SPICE · {profile.family === 'linux' || profile.family === 'other' ? t('wiz.virtioAll') : 'SATA / e1000e / QXL'}</div>
         </div>
@@ -284,6 +287,7 @@
 </div>
 
 <style>
+  .pxe { color: var(--text-2); font-size: 13.5px; margin: 0; }
   .backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / .55); backdrop-filter: blur(6px); display: grid; place-items: center; z-index: 50; }
   .wizard { width: min(880px, 94vw); height: min(620px, 92vh); display: flex; background: var(--surface); border: 1px solid var(--border);
     border-radius: 22px; overflow: hidden; box-shadow: var(--shadow-lg); }
@@ -300,7 +304,7 @@
   .hostline { margin-top: auto; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .08em; }
   .content { flex: 1; display: flex; flex-direction: column; padding: 26px 30px 0; gap: 16px; overflow: auto; }
   h2 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
-  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
   .choice { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 16px; border-radius: 14px;
     background: var(--surface-2); border: 1.5px solid transparent; color: var(--text-2); cursor: pointer; font: inherit; }
   .choice b { color: var(--text); font-size: 14px; } .choice span { font-size: 12px; color: var(--text-3); }

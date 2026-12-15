@@ -22,7 +22,8 @@
 | **New VM wizard** | Install from ISO, import existing disk | ✅ |
 | | Per-OS defaults (Windows 11 TPM + Secure Boot, VirtIO) | ✅ |
 | | ISO download with SHA-256 check | ✅ (virt-manager lacks it) |
-| | Network (URL) install and PXE | ❌ |
+| | Network boot (PXE) | ✅ |
+| | Install from a URL (kernel/initrd) | ❌ |
 | | Container creation | ❌ |
 | | Choose display protocol (SPICE/VNC) | ✅ |
 | **Hardware** | CPU and memory, CPU mode | ✅ |

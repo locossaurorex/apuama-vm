@@ -78,6 +78,7 @@
   const nextBoot = () => (running ? t('hw.nextBootSuffix') : '');
   const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib, cpu_mode: cpuMode !== (hw.cpu_mode ?? 'host-passthrough') ? cpuMode : null, threads: effThreads !== hw.cpu_threads || (effThreads > 1 && vcpus !== hw.vcpus) ? effThreads : null }), t('hw.savedRes') + nextBoot());
   const saveVideo = () => run(() => hwApi.setVideo(connId, uuid, video), t('hw.savedVideo') + nextBoot());
+  const toggleExtra = (k, on) => run(() => hwApi.setExtra(connId, uuid, k, on), t('hw.savedExtra') + nextBoot());
   const addTpm = () => run(() => hwApi.setTpm(connId, uuid, true), t('hw.tpmAdded') + nextBoot());
   async function removeTpm() {
     if (await confirmAsk(t('hw.tpmRemoveTitle'), t('hw.tpmRemoveBody'), { danger: true, confirmLabel: t('common.remove') }))
@@ -257,6 +258,16 @@
         </footer>
       </section>
     {/if}
+
+    <section class="card">
+      <header><h3><Cpu size={16} /> {t('hw.extras')}</h3></header>
+      {#each [['tablet', 'hw.xTablet'], ['rng', 'hw.xRng'], ['watchdog', 'hw.xWatchdog']] as [k, label]}
+        <label class="tg xrow">
+          <input type="checkbox" checked={hw.extras.includes(k)} disabled={busy} onchange={(e) => toggleExtra(k, e.currentTarget.checked)} /><span class="sw"></span>
+          <div><b>{t(label)}</b><small>{t(label + 'Hint')}</small></div>
+        </label>
+      {/each}
+    </section>
 
     <section class="card">
       <header><h3><ListOrdered size={16} /> {t('hw.bootOrder')}</h3>
@@ -450,6 +461,8 @@
   .prow { display: flex; gap: 8px; } .prow input { flex: 1; }
   .fbtn { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
   select { background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; padding: 8px 10px; font: inherit; }
+  .xrow { padding: 8px 0; }
+  .xrow div { display: flex; flex-direction: column; gap: 2px; }
   .tg { display: flex; align-items: center; gap: 8px; cursor: pointer; }
   .tg input { display: none; }
   .tl { font-size: 12px; color: var(--text-2); width: 86px; }

@@ -41,6 +41,7 @@ export const hwApi = {
   setDiskDiscard: (connId, uuid, target, on) => invoke('set_disk_discard', { connId, uuid, target, on }),
   setNic: (connId, uuid, mac, network, model) => invoke('set_nic', { connId, uuid, mac, network, model }),
   setDiskCache: (connId, uuid, target, mode) => invoke('set_disk_cache', { connId, uuid, target, mode }),
+  setExtra: (connId, uuid, kind, on) => invoke('set_extra', { connId, uuid, kind, on }),
   setSound: (connId, uuid, model) => invoke('set_sound', { connId, uuid, model }),
   setTpm: (connId, uuid, enabled) => invoke('set_tpm', { connId, uuid, enabled }),
   setVideo: (connId, uuid, model) => invoke('set_video', { connId, uuid, model }),

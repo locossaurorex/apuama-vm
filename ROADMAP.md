@@ -42,8 +42,8 @@
 | | Video, sound, TPM | ✅ |
 | | Shared folders (virtiofs) | ✅ |
 | | USB and PCI passthrough (IOMMU groups) | ✅ |
-| | Controllers (USB type, SCSI), watchdog, RNG, channels, smartcard | ❌ |
-| | Input devices (tablet, keyboard) | ❌ |
+| | Watchdog, RNG, USB tablet | ✅ |
+| | Controllers (USB type, SCSI), channels, smartcard, keyboard/mouse devices | ❌ |
 | | Hyper-V enlightenments, clock, SMBIOS | 🟡 (Windows defaults only; rest via XML editor) |
 | | Full XML editor | ✅ |
 | **Snapshots** | Create, revert, delete (external, work with UEFI) | ✅ |

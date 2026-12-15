@@ -62,6 +62,8 @@ pub struct Hardware {
     /// model of the primary <video> device ("" when the VM has none)
     video: String,
     tpm: bool,
+    /// optional devices present: tablet, rng, watchdog
+    extras: Vec<String>,
     /// model of the sound card ("" when none)
     sound: String,
 }
@@ -185,6 +187,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             video: parse_video(&inactive),
             cpu_threads: parse_threads(&inactive),
             tpm: parse_tpm(&inactive),
+            extras: parse_extras(&inactive),
             sound: parse_sound(&inactive),
         })
     })
@@ -273,6 +276,60 @@ pub fn apply_sound(root: &mut Element, model: &str) -> CmdResult<()> {
 
 fn parse_tpm(xml: &str) -> bool {
     roxmltree::Document::parse(xml).map(|d| d.descendants().any(|n| n.has_tag_name("tpm"))).unwrap_or(false)
+}
+
+const EXTRAS: [&str; 3] = ["tablet", "rng", "watchdog"];
+
+fn parse_extras(xml: &str) -> Vec<String> {
+    let Ok(doc) = roxmltree::Document::parse(xml) else { return vec![] };
+    let has = |k: &str| {
+        doc.descendants().any(|n| match k {
+            "tablet" => n.has_tag_name("input") && n.attribute("type") == Some("tablet"),
+            other => n.has_tag_name(other),
+        })
+    };
+    EXTRAS.iter().filter(|k| has(k)).map(|k| k.to_string()).collect()
+}
+
+/// Add or remove one optional device: a USB tablet (absolute mouse), the VirtIO random
+/// number generator, or an i6300esb watchdog that resets the VM when the guest hangs.
+pub fn apply_extra(root: &mut Element, kind: &str, on: bool) -> CmdResult<()> {
+    if !EXTRAS.contains(&kind) {
+        return Err("unknown device".into());
+    }
+    let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
+    let tag = if kind == "tablet" { "input" } else { kind };
+    // for "tablet" only the tablet goes; other <input> devices (mouse, keyboard) stay
+    devices.children.retain(|c| match c {
+        XMLNode::Element(e) if e.name == tag && (kind != "tablet" || e.attributes.get("type").map(String::as_str) == Some("tablet")) => false,
+        _ => true,
+    });
+    if on {
+        let dev = match kind {
+            "tablet" => elem("input", &[("type", "tablet"), ("bus", "usb")], None),
+            "watchdog" => elem("watchdog", &[("model", "i6300esb"), ("action", "reset")], None),
+            _ => {
+                let mut r = elem("rng", &[("model", "virtio")], None);
+                r.children.push(XMLNode::Element(elem("backend", &[("model", "random")], Some("/dev/urandom"))));
+                r
+            }
+        };
+        devices.children.push(XMLNode::Element(dev));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_extra(state: State<'_, AppState>, conn_id: String, uuid: String, kind: String, on: bool) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_extra(&mut root, &kind, on)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
 }
 
 /// Add (a TPM 2.0 emulated by swtpm) or remove the VM's TPM device.
@@ -921,6 +978,23 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn extra_devices() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        for k in EXTRAS {
+            apply_extra(&mut root, k, true).unwrap();
+            apply_extra(&mut root, k, true).unwrap(); // idempotent
+        }
+        let out = roundtrip(&root);
+        assert_eq!(parse_extras(&out), vec!["tablet", "rng", "watchdog"]);
+        assert_eq!(out.matches("<rng").count(), 1);
+        assert_eq!(out.matches("type=\"tablet\"").count(), 1);
+        apply_extra(&mut root, "tablet", false).unwrap();
+        apply_extra(&mut root, "watchdog", false).unwrap();
+        assert_eq!(parse_extras(&roundtrip(&root)), vec!["rng"]);
+        assert!(apply_extra(&mut root, "usb", true).is_err());
     }
 
     #[test]

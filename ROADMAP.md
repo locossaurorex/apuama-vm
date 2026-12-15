@@ -11,7 +11,7 @@
 | | Other hypervisors (Xen, LXC, VMware…) | ❌ (QEMU/KVM only) |
 | **Lifecycle** | Start, shut down, reboot, pause/resume, reset, force off | ✅ |
 | | Autostart | ✅ |
-| | Save state to disk (managed save) | ❌ |
+| | Save state to disk (managed save), resume, discard | ✅ |
 | | Remove VM (with NVRAM) | ✅ |
 | **Console** | Embedded SPICE and VNC, scaling, Ctrl+Alt+Del, fullscreen | ✅ |
 | | Guest audio over SPICE | ✅ |

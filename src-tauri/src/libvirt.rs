@@ -149,6 +149,8 @@ pub struct DomainInfo {
     io_bps: [f64; 4],
     autostart: bool,
     persistent: bool,
+    /// shut off with its memory saved to disk: Start resumes it
+    saved: bool,
 }
 
 fn version_str(v: u32) -> String {
@@ -467,6 +469,7 @@ pub async fn list_domains(state: State<'_, AppState>, conn_id: String) -> CmdRes
             io_bps,
             autostart: d.get_autostart().unwrap_or(false),
             persistent: d.is_persistent().unwrap_or(true),
+            saved: st == "shutoff" && d.has_managed_save(0).unwrap_or(false),
         });
     }
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
@@ -527,6 +530,8 @@ pub async fn domain_action(
             "force-off" => d.destroy().map(|_| ()),
             "reset" => d.reset().map(|_| ()),
             "pause" => d.suspend().map(|_| ()),
+            "save" => d.managed_save(0).map(|_| ()),
+            "discard-saved" => d.managed_save_remove(0).map(|_| ()),
             "resume" => d.resume().map(|_| ()),
             "autostart-on" => d.set_autostart(true).map(|_| ()),
             "autostart-off" => d.set_autostart(false).map(|_| ()),

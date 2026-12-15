@@ -1,0 +1,68 @@
+# Roadmap — Apuama vs virt-manager
+
+✅ done · 🟡 partial · ❌ not done. Updated as features land.
+
+| Area | virt-manager feature | Apuama |
+|---|---|---|
+| **Connections** | Local (`qemu:///system`, `session`) and SSH | ✅ |
+| | SSH key, agent or password | ✅ |
+| | Saved connections, auto-reconnect | ✅ |
+| | TLS and TCP transports | ❌ |
+| | Other hypervisors (Xen, LXC, VMware…) | ❌ (QEMU/KVM only) |
+| **Lifecycle** | Start, shut down, reboot, pause/resume, reset, force off | ✅ |
+| | Autostart | ✅ |
+| | Save state to disk (managed save) | ❌ |
+| | Remove VM (with NVRAM) | ✅ |
+| **Console** | Embedded SPICE and VNC, scaling, Ctrl+Alt+Del, fullscreen | ✅ |
+| | Guest audio over SPICE | ✅ |
+| | Serial console (terminal) | ✅ |
+| | USB redirection over SPICE | ✅ |
+| | VM screenshot | ✅ |
+| | Shared clipboard | ❌ (not verified) |
+| **New VM wizard** | Install from ISO, import existing disk | ✅ |
+| | Per-OS defaults (Windows 11 TPM + Secure Boot, VirtIO) | ✅ |
+| | ISO download with SHA-256 check | ✅ (virt-manager lacks it) |
+| | Network (URL) install and PXE | ❌ |
+| | Container creation | ❌ |
+| | Choose display protocol (SPICE/VNC) | ❌ (always SPICE) |
+| **Hardware** | CPU and memory, CPU mode | ✅ |
+| | CPU topology, pinning, NUMA | ❌ |
+| | CPU/memory hotplug, balloon | ❌ |
+| | Boot order and boot menu | ✅ |
+| | UEFI/BIOS (at creation) | ✅ |
+| | Change firmware after creation | ❌ |
+| | Disks: add, grow, remove | ✅ |
+| | Per-disk TRIM | ✅ |
+| | Disk cache / IO mode, network disks (iSCSI/NBD) | ❌ |
+| | NICs: add, remove, plug/unplug cable | ✅ |
+| | Change the network or model of an existing NIC | ❌ |
+| | Removable media | ✅ |
+| | Video, sound, TPM | ✅ |
+| | Shared folders (virtiofs) | ✅ |
+| | USB and PCI passthrough (IOMMU groups) | ✅ |
+| | Controllers (USB type, SCSI), watchdog, RNG, channels, smartcard | ❌ |
+| | Input devices (tablet, keyboard) | ❌ |
+| | Hyper-V enlightenments, clock, SMBIOS | 🟡 (Windows defaults only; rest via XML editor) |
+| | Full XML editor | ✅ |
+| **Snapshots** | Create, revert, delete (external, work with UEFI) | ✅ |
+| | Internal snapshots | ❌ (on purpose) |
+| | Snapshot tree | ❌ (flat list) |
+| **Storage** | Directory pools: list, create, start/stop, autostart, remove | ✅ |
+| | Volumes: create, delete | ✅ |
+| | LVM, iSCSI, NFS, ZFS, disk pools | ❌ (non-directory types untested) |
+| | Upload / download / clone volumes | ❌ |
+| **Networks** | Virtual networks: list, create, start/stop, autostart, remove | ✅ |
+| | DHCP range and reservations | ✅ |
+| | NAT, isolated, bridge modes | 🟡 (advanced modes unverified) |
+| | IPv6 and routed networks | ❌ |
+| **VM management** | Clone | ✅ |
+| | Move to another host | 🟡 (shut-off only; no live migration) |
+| | Rename (VM off) | ✅ |
+| | Notes / description | ✅ |
+| | Guest info (qemu-guest-agent) | ✅ |
+| **Monitoring** | CPU, memory, disk, network graphs | ✅ |
+| | Overview of all hosts and VMs | ✅ |
+| | Host details (CPU, memory, libvirt version) | 🟡 |
+| **Apuama extras** | Ctrl+K quick switcher, dark/light themes, EN/PT-BR/ES UI, friendly libvirt errors | ✅ |
+| | deb, rpm, AppImage, pacman packages | ✅ |
+| | macOS build (client of remote hosts) | ❌ (planned) |

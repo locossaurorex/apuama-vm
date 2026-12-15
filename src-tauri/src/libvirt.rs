@@ -124,6 +124,8 @@ pub struct HostInfo {
     uri: String,
     hostname: String,
     hypervisor: String,
+    /// e.g. QEMU 8.2.2 (empty when unknown)
+    hyp_version: String,
     lib_version: String,
     cpu_model: String,
     cpus: u32,
@@ -221,6 +223,7 @@ pub async fn host_info(state: State<'_, AppState>, conn_id: String) -> CmdResult
         uri: c.get_uri().map_err(e)?,
         hostname: c.get_hostname().unwrap_or_default(),
         hypervisor: c.get_type().unwrap_or_default(),
+        hyp_version: c.get_hyp_version().map(version_str).unwrap_or_default(),
         lib_version: c.get_lib_version().map(version_str).unwrap_or_default(),
         cpu_model: ni.model,
         cpus: ni.cpus,

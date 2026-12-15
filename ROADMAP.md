@@ -66,7 +66,7 @@
 | | Guest info (qemu-guest-agent) | ✅ |
 | **Monitoring** | CPU, memory, disk, network graphs | ✅ |
 | | Overview of all hosts and VMs | ✅ |
-| | Host details (CPU, memory, libvirt version) | 🟡 |
+| | Host details (CPU, memory, QEMU and libvirt versions) | ✅ |
 | **Apuama extras** | Ctrl+K quick switcher, dark/light themes, EN/PT-BR/ES UI, friendly libvirt errors | ✅ |
 | | deb, rpm, AppImage, pacman packages | ✅ |
 | | macOS build (client of remote hosts) | ❌ (planned) |

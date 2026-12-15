@@ -33,7 +33,8 @@
         <div class="hicon"><Server size={18} /></div>
         <div>
           <div class="hname">{h.hostname}</div>
-          <div class="hmeta">{h.uri} · {h.hypervisor} · libvirt {h.lib_version}</div>
+          <div class="hmeta">{h.uri} · {h.hypervisor}{h.hyp_version ? ' ' + h.hyp_version : ''} · libvirt {h.lib_version}</div>
+          <div class="hmeta">{h.cpu_model} · {h.cpus} {t('dash.cpus')}{h.mhz ? ' · ' + (h.mhz / 1000).toFixed(1) + ' GHz' : ''}</div>
         </div>
         <div class="hstats">
           <div><b>{h.cpus}</b><span>{t('dash.cpus')}</span></div>

@@ -147,6 +147,7 @@ export function friendlyError(msg) {
     [/^TRIM needs a virtio/i, 'err.trimIde'],
     [/^invalid NFS server name/i, 'err.nfsHost'],
     [/^invalid host bridge name/i, 'err.hostBridge'],
+    [/io='native' needs either no disk cache or directsync/i, 'err.ioNative'],
     [/^the file is empty/i, 'err.emptyFile'],
     [/^a volume named "([^"]+)" already exists in this pool/i, 'err.volExists'],
     [/^the NFS export must be/i, 'err.nfsExport'],

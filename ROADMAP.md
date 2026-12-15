@@ -7,7 +7,7 @@
 | **Connections** | Local (`qemu:///system`, `session`) and SSH | ✅ |
 | | SSH key, agent or password | ✅ |
 | | Saved connections, auto-reconnect | ✅ |
-| | TLS and TCP transports | ❌ |
+| | TLS and TCP transports | 🟡 (type the URI in "custom"; consoles are only tunnelled over SSH; untested) |
 | | Other hypervisors (Xen, LXC, VMware…) | ❌ (QEMU/KVM only) |
 | **Lifecycle** | Start, shut down, reboot, pause/resume, reset, force off | ✅ |
 | | Autostart | ✅ |
@@ -35,7 +35,8 @@
 | | Disks: add, grow, remove | ✅ |
 | | Per-disk TRIM | ✅ |
 | | Disk cache mode | ✅ |
-| | Disk IO mode, network disks (iSCSI/NBD) | ❌ |
+| | Disk I/O mode | ✅ |
+| | Network disks (iSCSI/NBD) | ❌ |
 | | NICs: add, remove, plug/unplug cable | ✅ |
 | | Change the network or model of an existing NIC | ✅ |
 | | Removable media | ✅ |

@@ -27,6 +27,8 @@ pub struct Disk {
     discard: bool,
     /// driver cache mode ("" = libvirt default)
     cache: String,
+    /// driver io mode ("" = libvirt default)
+    io: String,
     boot_order: Option<u32>,
     capacity_bytes: Option<u64>,
     allocation_bytes: Option<u64>,
@@ -137,6 +139,7 @@ fn parse_hw(xml: &str) -> CmdResult<(u32, u64, String, String, Option<String>, b
                 source: child(&d, "source").and_then(|s| s.attribute("file").or(s.attribute("dev")).or(s.attribute("volume"))).map(String::from),
                 format: child(&d, "driver").and_then(|s| s.attribute("type")).map(String::from),
                 cache: child(&d, "driver").and_then(|s| s.attribute("cache")).unwrap_or("").into(),
+                io: child(&d, "driver").and_then(|s| s.attribute("io")).unwrap_or("").into(),
                 discard: child(&d, "driver").and_then(|s| s.attribute("discard")) == Some("unmap"),
                 boot_order: boot_of(&d),
                 capacity_bytes: None,
@@ -366,6 +369,7 @@ pub fn apply_video(root: &mut Element, model: &str) -> CmdResult<()> {
     Ok(())
 }
 
+const DISK_IO: [&str; 4] = ["", "native", "threads", "io_uring"];
 const DISK_CACHES: [&str; 6] = ["", "none", "writeback", "writethrough", "directsync", "unsafe"];
 
 /// Set the cache mode of one disk ("" = libvirt default).
@@ -373,6 +377,18 @@ pub fn apply_cache(root: &mut Element, target: &str, mode: &str) -> CmdResult<()
     if !DISK_CACHES.contains(&mode) {
         return Err("invalid cache mode".into());
     }
+    set_driver_attr(root, target, "cache", mode)
+}
+
+/// Set the asynchronous I/O mode of one disk ("" = libvirt default).
+pub fn apply_io(root: &mut Element, target: &str, mode: &str) -> CmdResult<()> {
+    if !DISK_IO.contains(&mode) {
+        return Err("invalid I/O mode".into());
+    }
+    set_driver_attr(root, target, "io", mode)
+}
+
+fn set_driver_attr(root: &mut Element, target: &str, attr: &str, mode: &str) -> CmdResult<()> {
     let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
     for dev in devices.children.iter_mut() {
         let XMLNode::Element(d) = dev else { continue };
@@ -384,13 +400,26 @@ pub fn apply_cache(root: &mut Element, target: &str, mode: &str) -> CmdResult<()
         }
         let drv = d.get_mut_child("driver").unwrap();
         if mode.is_empty() {
-            drv.attributes.remove("cache");
+            drv.attributes.remove(attr);
         } else {
-            drv.attributes.insert("cache".into(), mode.into());
+            drv.attributes.insert(attr.into(), mode.into());
         }
         return Ok(());
     }
     Err(format!("no disk {target}"))
+}
+
+#[tauri::command]
+pub async fn set_disk_io(state: State<'_, AppState>, conn_id: String, uuid: String, target: String, mode: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_io(&mut root, &target, &mode)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
 }
 
 #[tauri::command]
@@ -1020,6 +1049,12 @@ mod tests {
         assert!(!roundtrip(&root).contains("cache="));
         assert!(apply_cache(&mut root, "vda", "fast").is_err());
         assert!(apply_cache(&mut root, "vdz", "none").is_err());
+        apply_io(&mut root, "vda", "native").unwrap();
+        let out = roundtrip(&root);
+        assert!(out.contains("io=\"native\"") && parse_hw(&out).unwrap().6[0].io == "native", "{out}");
+        apply_io(&mut root, "vda", "").unwrap();
+        assert!(!roundtrip(&root).contains("io="));
+        assert!(apply_io(&mut root, "vda", "fast").is_err());
     }
 
     #[test]

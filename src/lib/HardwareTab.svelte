@@ -85,7 +85,13 @@
       run(() => hwApi.setTpm(connId, uuid, false), t('hw.tpmRemoved') + nextBoot());
   }
   const saveSound = () => run(() => hwApi.setSound(connId, uuid, sound), t('hw.savedSound') + nextBoot());
+  // after a refused change the <select> would keep showing the refused value: put the saved one back
+  async function pick(el, d, key, fn) {
+    await fn();
+    el.value = hw?.disks.find((x) => x.target === d.target)?.[key] ?? '';
+  }
   const setCache = (d, mode) => run(() => hwApi.setDiskCache(connId, uuid, d.target, mode), t('hw.savedCache') + nextBoot());
+  const setIo = (d, mode) => run(() => hwApi.setDiskIo(connId, uuid, d.target, mode), t('hw.savedIo') + nextBoot());
   const toggleTrim = (d) => run(() => hwApi.setDiskDiscard(connId, uuid, d.target, !d.discard), t('hw.savedTrim') + nextBoot());
   const saveBoot = () => run(() => hwApi.setBootOrder(connId, uuid, boot.filter((b) => b.on).map((b) => b.key), bootMenu), t('hw.savedBoot') + nextBoot());
 
@@ -305,7 +311,11 @@
               <small>{t('hw.usedHost', { a: fmtMem(d.allocation_bytes / 1024), c: fmtMem(d.capacity_bytes / 1024) })}</small>
             {/if}
           </div>
-          <select class="cache" title={t('hw.cacheHint')} disabled={busy} value={d.cache} onchange={(e) => setCache(d, e.currentTarget.value)}>
+          <select class="cache" title={t('hw.ioHint')} disabled={busy} value={d.io} onchange={(e) => pick(e.currentTarget, d, 'io', () => setIo(d, e.currentTarget.value))}>
+            <option value="">{t('hw.ioDefault')}</option>
+            {#each ['native', 'threads', 'io_uring'] as m}<option value={m}>{m}</option>{/each}
+          </select>
+          <select class="cache" title={t('hw.cacheHint')} disabled={busy} value={d.cache} onchange={(e) => pick(e.currentTarget, d, 'cache', () => setCache(d, e.currentTarget.value))}>
             <option value="">{t('hw.cacheDefault')}</option>
             {#each ['none', 'writeback', 'writethrough', 'directsync', 'unsafe'] as m}<option value={m}>{m}</option>{/each}
           </select>

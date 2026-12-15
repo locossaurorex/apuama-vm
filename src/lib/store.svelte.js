@@ -145,6 +145,8 @@ export function friendlyError(msg) {
     [/^shrinking a disk/i, 'err.shrink'],
     [/^shut the VM down/i, 'err.shutDown'],
     [/^TRIM needs a virtio/i, 'err.trimIde'],
+    [/^invalid NFS server name/i, 'err.nfsHost'],
+    [/^the NFS export must be/i, 'err.nfsExport'],
     [/^the VM has no writable disk to snapshot/i, 'err.noSnapDisk'],
     [/^this VM has no VNC or SPICE/i, 'err.noDisplay'],
     [/^this VM has no serial port/i, 'err.noSerial'],

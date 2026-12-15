@@ -69,6 +69,7 @@ export default {
   'pal.open': 'Buscar',
   'hw.editNic': 'Cambiar red o modelo', 'hw.nicSaved': 'Tarjeta de red actualizada.',
   'wiz.vnc': 'Usar VNC en lugar de SPICE', 'wiz.vncHint': 'Protocolo más simple: sin audio del invitado, redirección USB ni cambio de tamaño automático',
+  'st.poolKind': 'Tipo', 'st.kindDir': 'Carpeta en el host', 'st.kindNfs': 'Recurso NFS', 'st.nfsHost': 'Servidor NFS', 'st.nfsExport': 'Carpeta exportada', 'st.nfsMount': 'Punto de montaje en el host', 'st.nfsHint': 'libvirt monta el recurso en el punto de montaje (requiere el cliente NFS en el host, p. ej. nfs-common).', 'err.nfsHost': 'Nombre de servidor NFS no válido.', 'err.nfsExport': 'La carpeta exportada de NFS debe ser una ruta absoluta, p. ej. /srv/vms.',
   'hw.cpuMem': 'Procesador y memoria', 'hw.vcpus': 'vCPU', 'hw.hostCpus': 'Host: {n} CPU lógicas', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Se aplica en el próximo arranque', 'hw.nextBootSuffix': ' Se aplica en el próximo arranque de la VM.',
   'hw.savedRes': 'CPU/memoria guardadas.', 'hw.bootOrder': 'Orden de arranque', 'hw.bootMenu': 'Menú de arranque', 'hw.savedBoot': 'Orden de arranque guardado.',

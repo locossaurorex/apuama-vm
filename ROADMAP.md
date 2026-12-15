@@ -49,7 +49,8 @@
 | | Snapshot tree | ❌ (flat list) |
 | **Storage** | Directory pools: list, create, start/stop, autostart, remove | ✅ |
 | | Volumes: create, delete | ✅ |
-| | LVM, iSCSI, NFS, ZFS, disk pools | ❌ (non-directory types untested) |
+| | NFS pools | 🟡 (XML validated by libvirt; not mounted against a real server) |
+| | LVM, iSCSI, ZFS, disk pools | ❌ |
 | | Upload / download / clone volumes | ❌ |
 | **Networks** | Virtual networks: list, create, start/stop, autostart, remove | ✅ |
 | | DHCP range and reservations | ✅ |

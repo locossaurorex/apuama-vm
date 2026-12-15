@@ -92,27 +92,48 @@ pub async fn pool_action(state: State<'_, AppState>, conn_id: String, name: Stri
 #[derive(Deserialize)]
 pub struct NewPool {
     name: String,
+    /// directory pool: the folder; NFS pool: where to mount it on the host
     path: String,
+    /// "dir" (default) or "nfs"
+    #[serde(default)]
+    kind: String,
+    /// NFS server and exported folder
+    #[serde(default)]
+    host: String,
+    #[serde(default)]
+    export: String,
 }
 
-/// Directory pool: the simplest and most common kind.
+fn pool_xml(p: &NewPool) -> CmdResult<String> {
+    if !valid_name(&p.name) {
+        return Err("invalid name: use letters, digits, '.', '_' or '-'".into());
+    }
+    if !p.path.starts_with('/') {
+        return Err("the path must be absolute".into());
+    }
+    if p.kind == "nfs" {
+        if p.host.is_empty() || !p.host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c)) {
+            return Err("invalid NFS server name".into());
+        }
+        if !p.export.starts_with('/') {
+            return Err("the NFS export must be an absolute path".into());
+        }
+        return Ok(format!(
+            "<pool type='netfs'><name>{}</name><source><host name='{}'/><dir path='{}'/><format type='nfs'/></source><target><path>{}</path></target></pool>",
+            esc(&p.name), esc(&p.host), esc(&p.export), esc(&p.path)
+        ));
+    }
+    Ok(format!("<pool type='dir'><name>{}</name><target><path>{}</path></target></pool>", esc(&p.name), esc(&p.path)))
+}
+
+/// Directory pool (the most common) or NFS share mounted by libvirt.
 #[tauri::command]
 pub async fn create_pool(state: State<'_, AppState>, conn_id: String, pool: NewPool) -> CmdResult<()> {
     let c = state.conn(&conn_id)?;
     tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
-        if !valid_name(&pool.name) {
-            return Err("invalid name: use letters, digits, '.', '_' or '-'".into());
-        }
-        if !pool.path.starts_with('/') {
-            return Err("the path must be absolute".into());
-        }
-        let xml = format!(
-            "<pool type='dir'><name>{}</name><target><path>{}</path></target></pool>",
-            esc(&pool.name),
-            esc(&pool.path)
-        );
+        let xml = pool_xml(&pool)?;
         let p = StoragePool::define_xml(&c, &xml, 0).map_err(e)?;
-        // create the directory if missing (no-op when it exists)
+        // create the directory (or mount point) if missing; a no-op when it exists
         let _ = p.build(0);
         p.create(0).map_err(e)?;
         p.set_autostart(true).map_err(e)?;
@@ -222,4 +243,27 @@ pub async fn delete_volume(state: State<'_, AppState>, conn_id: String, pool: St
     })
     .await
     .map_err(|x| x.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn np(kind: &str) -> NewPool {
+        NewPool { name: "nas".into(), path: "/mnt/nas".into(), kind: kind.into(), host: "192.168.1.5".into(), export: "/srv/vms".into() }
+    }
+
+    #[test]
+    fn nfs_and_dir_xml() {
+        let x = pool_xml(&np("nfs")).unwrap();
+        roxmltree::Document::parse(&x).unwrap();
+        assert!(x.contains("type='netfs'") && x.contains("host name='192.168.1.5'") && x.contains("dir path='/srv/vms'") && x.contains("<path>/mnt/nas</path>"));
+        assert!(pool_xml(&np("")).unwrap().contains("type='dir'"));
+        let mut bad = np("nfs");
+        bad.host = "a b'><x".into();
+        assert!(pool_xml(&bad).is_err());
+        bad = np("nfs");
+        bad.export = "srv".into();
+        assert!(pool_xml(&bad).is_err());
+    }
 }

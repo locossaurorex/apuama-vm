@@ -75,20 +75,27 @@
       <h1>{t('st.title')}</h1>
       <p>{t('st.subtitle', { h: host?.hostname ?? connId })}</p>
     </div>
-    <button class="btn primary" disabled={busy || !!newPool} onclick={() => (newPool = { name: '', path: '' })}><Plus size={16} /> {t('st.newPool')}</button>
+    <button class="btn primary" disabled={busy || !!newPool} onclick={() => (newPool = { name: '', path: '', kind: 'dir', host: '', export: '' })}><Plus size={16} /> {t('st.newPool')}</button>
   </header>
 
   {#if newPool}
     <div class="card form">
       <label>{t('st.poolName')}<input bind:value={newPool.name} placeholder="vms" /></label>
-      <label class="grow">{t('st.poolPath')}
-        <div class="row"><input bind:value={newPool.path} placeholder="/srv/vms" />
-          {#if local}<button class="btn" onclick={browsePool}><FolderOpen size={15} /></button>{/if}</div>
+      <label>{t('st.poolKind')}<select bind:value={newPool.kind}>
+        <option value="dir">{t('st.kindDir')}</option><option value="nfs">{t('st.kindNfs')}</option>
+      </select></label>
+      {#if newPool.kind === 'nfs'}
+        <label>{t('st.nfsHost')}<input bind:value={newPool.host} placeholder="192.168.1.5" /></label>
+        <label>{t('st.nfsExport')}<input bind:value={newPool.export} placeholder="/srv/vms" /></label>
+      {/if}
+      <label class="grow">{newPool.kind === 'nfs' ? t('st.nfsMount') : t('st.poolPath')}
+        <div class="row"><input bind:value={newPool.path} placeholder={newPool.kind === 'nfs' ? '/mnt/nas' : '/srv/vms'} />
+          {#if local && newPool.kind !== 'nfs'}<button class="btn" onclick={browsePool}><FolderOpen size={15} /></button>{/if}</div>
       </label>
-      <small>{t('st.poolHint')}</small>
+      <small>{newPool.kind === 'nfs' ? t('st.nfsHint') : t('st.poolHint')}</small>
       <div class="fbtn">
         <button class="btn ghost sm" onclick={() => (newPool = null)}>{t('common.cancel')}</button>
-        <button class="btn primary sm" disabled={busy || !newPool.name || !newPool.path} onclick={createPool}>{t('st.create')}</button>
+        <button class="btn primary sm" disabled={busy || !newPool.name || !newPool.path || (newPool.kind === 'nfs' && (!newPool.host || !newPool.export))} onclick={createPool}>{t('st.create')}</button>
       </div>
     </div>
   {/if}

@@ -69,6 +69,7 @@ const en = {
   'xml.savedNextBoot': 'XML saved. It takes effect on the next VM boot.', 'xml.saved': 'XML saved.',
   // hardware
   'hw.pending': 'Some saved changes only take effect after the VM is shut down and started again.',
+  'hw.video': 'Display adapter', 'hw.videoHint': 'virtio is fastest on modern Linux; qxl suits Windows with SPICE drivers; vga works everywhere.', 'hw.savedVideo': 'Display adapter saved.',
   'hw.cpuMem': 'Processor and memory', 'hw.vcpus': 'vCPUs', 'hw.hostCpus': 'Host: {n} logical CPUs', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Takes effect on next boot', 'hw.nextBootSuffix': ' Takes effect on the next VM boot.',
   'hw.savedRes': 'CPU/memory saved.', 'hw.bootOrder': 'Boot order', 'hw.bootMenu': 'Boot menu', 'hw.savedBoot': 'Boot order saved.',
@@ -272,6 +273,7 @@ const pt = {
   'xml.hint': 'Configuração persistente (inativa) do domínio', 'xml.discard': 'Descartar', 'xml.apply': 'Aplicar',
   'xml.savedNextBoot': 'XML salvo. Vale no próximo boot da VM.', 'xml.saved': 'XML salvo.',
   'hw.pending': 'Há alterações salvas que só valem depois de desligar e ligar a VM.',
+  'hw.video': 'Placa de vídeo', 'hw.videoHint': 'virtio é o mais rápido em Linux moderno; qxl serve ao Windows com drivers SPICE; vga funciona em qualquer sistema.', 'hw.savedVideo': 'Placa de vídeo salva.',
   'hw.cpuMem': 'Processador e memória', 'hw.vcpus': 'vCPUs', 'hw.hostCpus': 'Host: {n} CPUs lógicas', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Vale no próximo boot', 'hw.nextBootSuffix': ' Vale no próximo boot da VM.',
   'hw.savedRes': 'CPU/memória salvas.', 'hw.bootOrder': 'Ordem de boot', 'hw.bootMenu': 'Menu de boot', 'hw.savedBoot': 'Ordem de boot salva.',

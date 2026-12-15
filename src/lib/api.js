@@ -36,6 +36,7 @@ export const guestApi = {
 export const hwApi = {
   get: (connId, uuid) => invoke('get_hardware', { connId, uuid }),
   setResources: (connId, uuid, res) => invoke('set_resources', { connId, uuid, res }),
+  setVideo: (connId, uuid, model) => invoke('set_video', { connId, uuid, model }),
   setBootOrder: (connId, uuid, order, menu) => invoke('set_boot_order', { connId, uuid, order, menu }),
   addDisk: (connId, uuid, disk) => invoke('add_disk', { connId, uuid, disk }),
   removeDisk: (connId, uuid, target, deleteFile) => invoke('remove_disk', { connId, uuid, target, deleteFile }),

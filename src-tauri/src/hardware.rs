@@ -53,6 +53,8 @@ pub struct Hardware {
     /// changes saved to config that differ from the running VM
     pending_restart: bool,
     shares: Vec<Share>,
+    /// model of the primary <video> device ("" when the VM has none)
+    video: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -169,6 +171,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             host_memory_mib: ni.memory / 1024,
             pending_restart,
             shares: parse_shares(&inactive),
+            video: parse_video(&inactive),
         })
     })
     .await
@@ -208,6 +211,42 @@ fn set_text(el: &mut Element, text: &str) {
 
 fn remove_children(el: &mut Element, name: &str) {
     el.children.retain(|n| !matches!(n, XMLNode::Element(c) if c.name == name));
+}
+
+/// Video models offered in the UI; each is a plain `<model type=…/>` libvirt fills in.
+const VIDEO_MODELS: [&str; 4] = ["virtio", "qxl", "vga", "bochs"];
+
+fn parse_video(xml: &str) -> String {
+    roxmltree::Document::parse(xml)
+        .ok()
+        .and_then(|d| {
+            d.descendants()
+                .find(|n| n.has_tag_name("video"))
+                .and_then(|v| v.children().find(|c| c.has_tag_name("model")).and_then(|m| m.attribute("type").map(String::from)))
+        })
+        .unwrap_or_default()
+}
+
+/// Replace the video device's model (dropping vram/ram sizes that belong to the old one).
+pub fn apply_video(root: &mut Element, model: &str) -> CmdResult<()> {
+    if !VIDEO_MODELS.contains(&model) {
+        return Err("invalid video model".into());
+    }
+    let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
+    let new_model = XMLNode::Element(elem("model", &[("type", model), ("heads", "1"), ("primary", "yes")], None));
+    match devices.get_mut_child("video") {
+        Some(v) => {
+            v.children.retain(|c| !matches!(c, XMLNode::Element(m) if m.name == "model"));
+            v.children.insert(0, new_model);
+            v.attributes.clear();
+        }
+        None => {
+            let mut v = elem("video", &[], None);
+            v.children.push(new_model);
+            devices.children.push(XMLNode::Element(v));
+        }
+    }
+    Ok(())
 }
 
 /// CPU count and memory, saved to the persistent config (applies on next boot).
@@ -286,6 +325,19 @@ pub async fn set_resources(state: State<'_, AppState>, conn_id: String, uuid: St
         let d = lookup(&c, &uuid)?;
         let mut root = load_tree(&d)?;
         apply_resources(&mut root, res.vcpus, res.memory_mib);
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_video(state: State<'_, AppState>, conn_id: String, uuid: String, model: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_video(&mut root, &model)?;
         save_tree(&c, &root)
     })
     .await
@@ -590,6 +642,22 @@ mod tests {
         assert_eq!(disks.len(), 2);
         assert_eq!(disks[1].boot_order, Some(1));
         assert_eq!(nics[0].mac, "52:54:00:aa:bb:cc");
+    }
+
+    #[test]
+    fn video_model() {
+        let with = XML.replace("</devices>", "<video><model type='qxl' ram='65536' vram='65536'/><address type='pci'/></video></devices>");
+        assert_eq!(parse_video(&with), "qxl");
+        assert_eq!(parse_video(XML), "");
+        let mut root = Element::parse(with.as_bytes()).unwrap();
+        apply_video(&mut root, "virtio").unwrap();
+        let out = roundtrip(&root);
+        assert_eq!(parse_video(&out), "virtio");
+        assert!(!out.contains("vram") && out.contains("<address type=\"pci\""), "{out}");
+        let mut none = Element::parse(XML.as_bytes()).unwrap();
+        apply_video(&mut none, "vga").unwrap();
+        assert_eq!(parse_video(&roundtrip(&none)), "vga");
+        assert!(apply_video(&mut none, "cirrus; rm").is_err());
     }
 
     #[test]

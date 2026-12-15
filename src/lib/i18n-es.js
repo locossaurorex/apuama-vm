@@ -59,6 +59,7 @@ export default {
   'xml.hint': 'Configuración persistente (inactiva) del dominio', 'xml.discard': 'Descartar', 'xml.apply': 'Aplicar',
   'xml.savedNextBoot': 'XML guardado. Se aplica en el próximo arranque de la VM.', 'xml.saved': 'XML guardado.',
   'hw.pending': 'Algunos cambios guardados solo se aplican después de apagar y volver a iniciar la VM.',
+  'hw.video': 'Adaptador de vídeo', 'hw.videoHint': 'virtio es el más rápido en Linux moderno; qxl sirve a Windows con controladores SPICE; vga funciona en cualquier sistema.', 'hw.savedVideo': 'Adaptador de vídeo guardado.',
   'hw.cpuMem': 'Procesador y memoria', 'hw.vcpus': 'vCPU', 'hw.hostCpus': 'Host: {n} CPU lógicas', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Se aplica en el próximo arranque', 'hw.nextBootSuffix': ' Se aplica en el próximo arranque de la VM.',
   'hw.savedRes': 'CPU/memoria guardadas.', 'hw.bootOrder': 'Orden de arranque', 'hw.bootMenu': 'Menú de arranque', 'hw.savedBoot': 'Orden de arranque guardado.',

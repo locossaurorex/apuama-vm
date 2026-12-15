@@ -52,6 +52,7 @@ pub fn run() {
             guest::guest_info,
             hardware::get_hardware,
             hardware::set_resources,
+            hardware::set_video,
             hardware::set_boot_order,
             hardware::add_disk,
             hardware::remove_disk,

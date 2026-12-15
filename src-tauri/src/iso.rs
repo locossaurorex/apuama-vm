@@ -25,13 +25,17 @@ struct Entry {
     /// `prefix` must be a digit (skips variants like debian-edu-*)
     prefix: &'static str,
     suffix: &'static str,
+    /// name of the checksum list in `dir`
+    sums: &'static str,
 }
 
 // shortcut: fixed catalog with the release dir in the URL; bump `dir` for a new Ubuntu LTS
 const CATALOG: &[Entry] = &[
-    Entry { id: "ubuntu-desktop", label: "Ubuntu 26.04 LTS Desktop", dir: "https://releases.ubuntu.com/26.04/", prefix: "ubuntu-", suffix: "-desktop-amd64.iso" },
-    Entry { id: "ubuntu-server", label: "Ubuntu 26.04 LTS Server", dir: "https://releases.ubuntu.com/26.04/", prefix: "ubuntu-", suffix: "-live-server-amd64.iso" },
-    Entry { id: "debian", label: "Debian 13 (netinst)", dir: "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/", prefix: "debian-", suffix: "-amd64-netinst.iso" },
+    Entry { id: "ubuntu-desktop", label: "Ubuntu 26.04 LTS Desktop", dir: "https://releases.ubuntu.com/26.04/", prefix: "ubuntu-", suffix: "-desktop-amd64.iso", sums: "SHA256SUMS" },
+    Entry { id: "ubuntu-server", label: "Ubuntu 26.04 LTS Server", dir: "https://releases.ubuntu.com/26.04/", prefix: "ubuntu-", suffix: "-live-server-amd64.iso", sums: "SHA256SUMS" },
+    Entry { id: "debian", label: "Debian 13 (netinst)", dir: "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/", prefix: "debian-", suffix: "-amd64-netinst.iso", sums: "SHA256SUMS" },
+    Entry { id: "arch", label: "Arch Linux (rolling)", dir: "https://geo.mirror.pkgbuild.com/iso/latest/", prefix: "archlinux-", suffix: "-x86_64.iso", sums: "sha256sums.txt" },
+    Entry { id: "kali", label: "Kali Linux (installer)", dir: "https://cdimage.kali.org/current/", prefix: "kali-linux-", suffix: "-installer-amd64.iso", sums: "SHA256SUMS" },
 ];
 
 #[derive(Serialize)]
@@ -92,7 +96,7 @@ pub async fn download_iso(app: AppHandle, state: State<'_, AppState>, conn_id: S
     let c = state.conn(&conn_id)?;
     tauri::async_runtime::spawn_blocking(move || -> CmdResult<String> {
         let entry = CATALOG.iter().find(|x| x.id == id).ok_or("unknown ISO")?;
-        let sums = curl(&[&format!("{}SHA256SUMS", entry.dir)])?;
+        let sums = curl(&[&format!("{}{}", entry.dir, entry.sums)])?;
         let (name, want) = pick(&sums, entry).ok_or("no matching ISO in the checksum list")?;
         let p = StoragePool::lookup_by_name(&c, &pool).map_err(e)?;
         // already downloaded earlier: reuse it
@@ -179,5 +183,9 @@ mod tests {
         let debian = format!("{}  debian-13.8.0-amd64-netinst.iso\n{}  debian-edu-13.8.0-amd64-netinst.iso\n", "d".repeat(64), "e".repeat(64));
         assert_eq!(pick(&debian, &CATALOG[2]).unwrap(), ("debian-13.8.0-amd64-netinst.iso".into(), "d".repeat(64)));
         assert!(pick("garbage", &CATALOG[2]).is_none());
+        let arch = format!("{h}  archlinux-2026.12.01-x86_64.iso\n{h}  archlinux-x86_64.iso\n", h = "f".repeat(64));
+        assert_eq!(pick(&arch, &CATALOG[3]).unwrap().0, "archlinux-2026.12.01-x86_64.iso");
+        let kali = format!("{}  kali-linux-2026.3-installer-everything-amd64.iso\n{}  kali-linux-2026.3-installer-amd64.iso\n{}  kali-linux-2026.3-installer-amd64.iso.torrent\n", "1".repeat(64), "2".repeat(64), "3".repeat(64));
+        assert_eq!(pick(&kali, &CATALOG[4]).unwrap(), ("kali-linux-2026.3-installer-amd64.iso".into(), "2".repeat(64)));
     }
 }

@@ -182,6 +182,7 @@ export default {
   'err.shrink': 'No se puede reducir un disco (riesgo de pérdida de datos).',
   'err.noDisplay': 'Esta VM no tiene pantalla VNC ni SPICE.',
   'err.noTcpRemote': "La pantalla de esta VM no escucha en un puerto TCP (listen type='none'), algo que aún no se admite en hosts remotos.",
+  'err.trimIde': 'TRIM requiere un disco virtio, SCSI o SATA.',
   'err.shareExists': 'Ya existe una carpeta compartida con la etiqueta "{v}".',
   'err.badTag': "Etiqueta no válida: usa letras, números, '.', '_' o '-' (máx. 36).",
   'err.badMac': 'Dirección MAC no válida: {v}',

@@ -144,6 +144,7 @@ export function friendlyError(msg) {
     [/^provide a disk size or an existing disk/i, 'err.needDisk'],
     [/^shrinking a disk/i, 'err.shrink'],
     [/^shut the VM down/i, 'err.shutDown'],
+    [/^TRIM needs a virtio/i, 'err.trimIde'],
     [/^the VM has no writable disk to snapshot/i, 'err.noSnapDisk'],
     [/^this VM has no VNC or SPICE/i, 'err.noDisplay'],
     [/^this VM has no serial port/i, 'err.noSerial'],

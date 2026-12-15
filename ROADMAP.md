@@ -32,7 +32,7 @@
 | | CPU/memory hotplug, balloon | ❌ |
 | | Boot order and boot menu | ✅ |
 | | UEFI/BIOS (at creation) | ✅ |
-| | Change firmware after creation | ❌ |
+| | Change firmware after creation (BIOS ↔ UEFI) | ✅ |
 | | Disks: add, grow, remove | ✅ |
 | | Per-disk TRIM | ✅ |
 | | Disk cache mode | ✅ |

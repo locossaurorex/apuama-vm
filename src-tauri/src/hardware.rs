@@ -281,6 +281,48 @@ fn parse_tpm(xml: &str) -> bool {
     roxmltree::Document::parse(xml).map(|d| d.descendants().any(|n| n.has_tag_name("tpm"))).unwrap_or(false)
 }
 
+/// Switch between legacy BIOS and UEFI: libvirt picks the firmware files (and creates the
+/// NVRAM) itself at the next start, so loader/nvram/secure-boot settings are dropped.
+pub fn apply_firmware(root: &mut Element, efi: bool) -> CmdResult<()> {
+    let os = root.get_mut_child("os").ok_or("XML without <os>")?;
+    for tag in ["loader", "nvram", "firmware"] {
+        remove_children(os, tag);
+    }
+    if efi {
+        os.attributes.insert("firmware".into(), "efi".into());
+        // UEFI needs ACPI; libvirt refuses to define the VM otherwise
+        let feat = match root.get_mut_child("features") {
+            Some(f) => f,
+            None => {
+                root.children.push(XMLNode::Element(elem("features", &[], None)));
+                root.get_mut_child("features").unwrap()
+            }
+        };
+        if feat.get_child("acpi").is_none() {
+            feat.children.push(XMLNode::Element(elem("acpi", &[], None)));
+        }
+    } else {
+        os.attributes.remove("firmware");
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_firmware(state: State<'_, AppState>, conn_id: String, uuid: String, efi: bool) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        if d.is_active().unwrap_or(false) {
+            return Err("shut the VM down first to change the firmware".into());
+        }
+        let mut root = load_tree(&d)?;
+        apply_firmware(&mut root, efi)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
 const EXTRAS: [&str; 3] = ["tablet", "rng", "watchdog"];
 
 fn parse_extras(xml: &str) -> Vec<String> {
@@ -1007,6 +1049,23 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn firmware_switch() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_firmware(&mut root, false).unwrap();
+        let out = roundtrip(&root);
+        assert_eq!(parse_hw(&out).unwrap().2, "bios", "{out}");
+        assert!(!out.contains("firmware="));
+        apply_firmware(&mut root, true).unwrap();
+        let out = roundtrip(&root);
+        assert_eq!(parse_hw(&out).unwrap().2, "efi", "{out}");
+        assert!(out.contains("<boot dev=\"hd\""), "boot settings are kept: {out}");
+        assert!(out.contains("<acpi"), "UEFI needs ACPI: {out}");
+        assert_eq!(out.matches("<acpi").count(), 1);
+        apply_firmware(&mut root, true).unwrap();
+        assert_eq!(roundtrip(&root).matches("<acpi").count(), 1, "not duplicated");
     }
 
     #[test]

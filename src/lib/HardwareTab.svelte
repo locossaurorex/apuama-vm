@@ -79,6 +79,11 @@
   const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib, cpu_mode: cpuMode !== (hw.cpu_mode ?? 'host-passthrough') ? cpuMode : null, threads: effThreads !== hw.cpu_threads || (effThreads > 1 && vcpus !== hw.vcpus) ? effThreads : null }), t('hw.savedRes') + nextBoot());
   const saveVideo = () => run(() => hwApi.setVideo(connId, uuid, video), t('hw.savedVideo') + nextBoot());
   const toggleExtra = (k, on) => run(() => hwApi.setExtra(connId, uuid, k, on), t('hw.savedExtra') + nextBoot());
+  async function switchFirmware() {
+    const toEfi = hw.firmware !== 'efi';
+    if (await confirmAsk(t('hw.fwTitle', { to: toEfi ? 'UEFI' : 'BIOS' }), t('hw.fwMsg'), { danger: true, confirmLabel: t('hw.fwSwitch', { to: toEfi ? 'UEFI' : 'BIOS' }) }))
+      run(() => hwApi.setFirmware(connId, uuid, toEfi), t('hw.fwSaved'));
+  }
   const addTpm = () => run(() => hwApi.setTpm(connId, uuid, true), t('hw.tpmAdded') + nextBoot());
   async function removeTpm() {
     if (await confirmAsk(t('hw.tpmRemoveTitle'), t('hw.tpmRemoveBody'), { danger: true, confirmLabel: t('common.remove') }))
@@ -246,6 +251,16 @@
         {#if running && soundDirty}<span class="warn">{t('hw.nextBoot')}</span>{/if}
         <button class="btn ghost sm" disabled={!soundDirty || busy} onclick={() => (sound = hw.sound)}><RotateCcw size={14} /> {t('common.undo')}</button>
         <button class="btn primary sm" disabled={!soundDirty || busy} onclick={saveSound}><Save size={14} /> {t('common.save')}</button>
+      </footer>
+    </section>
+
+    <section class="card">
+      <header><h3><Cpu size={16} /> {t('hw.firmware')}</h3>
+        <span class="chip">{hw.firmware === 'efi' ? 'UEFI' : 'BIOS'}</span>
+      </header>
+      <small>{t('hw.fwHint')}</small>
+      <footer>
+        <button class="btn ghost sm" disabled={busy || running} title={running ? t('hw.fwOff') : ''} onclick={switchFirmware}>{t('hw.fwSwitch', { to: hw.firmware === 'efi' ? 'BIOS' : 'UEFI' })}</button>
       </footer>
     </section>
 

@@ -31,7 +31,8 @@
 | | CPU pinning (all vCPUs to a host CPU set) | ✅ |
 | | Per-vCPU pinning, NUMA | ❌ |
 | | Live memory (balloon) | ✅ |
-| | CPU/memory hotplug | ❌ |
+| | vCPU hot-plug (online vCPU count) | ✅ |
+| | Memory hot-plug (DIMMs) | ❌ (balloon only) |
 | | Boot order and boot menu | ✅ |
 | | UEFI/BIOS (at creation) | ✅ |
 | | Change firmware after creation (BIOS ↔ UEFI) | ✅ |

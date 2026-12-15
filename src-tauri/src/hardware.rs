@@ -68,6 +68,8 @@ pub struct Hardware {
     tpm: bool,
     /// optional devices present: tablet, rng, watchdog
     usb: String,
+    /// vCPUs online now (`<vcpu current>`); equals `vcpus` unless some are held offline
+    vcpu_current: u32,
     /// host CPUs the vCPUs may run on, e.g. "0-3,8"; empty = any
     cpuset: String,
     extras: Vec<String>,
@@ -198,6 +200,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             cpu_threads: parse_threads(&inactive),
             tpm: parse_tpm(&inactive),
             usb: parse_usb(&inactive),
+            vcpu_current: parse_vcpu_current(&inactive),
             cpuset: parse_cpuset(&inactive),
             extras: parse_extras(&inactive),
             sound: parse_sound(&inactive),
@@ -333,6 +336,51 @@ pub async fn set_firmware(state: State<'_, AppState>, conn_id: String, uuid: Str
 }
 
 const EXTRAS: [&str; 3] = ["tablet", "rng", "watchdog"];
+
+fn parse_vcpu_current(xml: &str) -> u32 {
+    roxmltree::Document::parse(xml)
+        .ok()
+        .and_then(|d| {
+            let v = d.root_element().children().find(|n| n.has_tag_name("vcpu"))?;
+            let max: u32 = v.text()?.trim().parse().ok()?;
+            Some(v.attribute("current").and_then(|c| c.parse().ok()).unwrap_or(max))
+        })
+        .unwrap_or(1)
+}
+
+/// How many of the defined vCPUs are online (the rest can be plugged in later, live).
+pub fn apply_vcpu_current(root: &mut Element, n: u32) -> CmdResult<()> {
+    let v = root.get_mut_child("vcpu").ok_or("XML without <vcpu>")?;
+    let max: u32 = v.get_text().and_then(|t| t.trim().parse().ok()).unwrap_or(1);
+    if n == 0 || n > max {
+        return Err("the online vCPUs must be between 1 and the VM's vCPU count".into());
+    }
+    if n == max {
+        v.attributes.remove("current");
+    } else {
+        v.attributes.insert("current".into(), n.to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_vcpu_current(state: State<'_, AppState>, conn_id: String, uuid: String, n: u32) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_vcpu_current(&mut root, n)?; // validates against the maximum
+        if d.is_active().unwrap_or(false) {
+            // hot-plug now; CONFIG keeps it for the next boot
+            d.set_vcpus_flags(n, sys::VIR_DOMAIN_AFFECT_LIVE | sys::VIR_DOMAIN_AFFECT_CONFIG).map_err(e)?;
+            Ok(())
+        } else {
+            save_tree(&c, &root)
+        }
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
 
 fn parse_cpuset(xml: &str) -> String {
     roxmltree::Document::parse(xml)
@@ -1243,6 +1291,18 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn vcpu_online_count() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        assert_eq!(parse_vcpu_current(&roundtrip(&root)), 1);
+        apply_vcpu_current(&mut root, 2).unwrap();
+        let out = roundtrip(&root);
+        assert_eq!(parse_vcpu_current(&out), 2);
+        assert!(!out.contains("current="), "{out}");
+        assert!(apply_vcpu_current(&mut root, 3).is_err());
+        assert!(apply_vcpu_current(&mut root, 0).is_err());
     }
 
     #[test]

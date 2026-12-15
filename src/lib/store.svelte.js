@@ -155,6 +155,7 @@ export function friendlyError(msg) {
     [/^volumes of an iSCSI pool are its LUNs/i, 'err.iscsiVols'],
     [/^invalid host bridge name/i, 'err.hostBridge'],
     [/^invalid CPU set/i, 'err.cpuset'],
+    [/^the online vCPUs must be/i, 'err.vcpuOnline'],
     [/^invalid network disk/i, 'err.netDisk'],
     [/^(invalid IPv6|IPv6 prefix)/i, 'err.ipv6'],
     [/io='native' needs either no disk cache or directsync/i, 'err.ioNative'],

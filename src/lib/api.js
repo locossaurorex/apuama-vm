@@ -39,6 +39,7 @@ export const hwApi = {
   get: (connId, uuid) => invoke('get_hardware', { connId, uuid }),
   setResources: (connId, uuid, res) => invoke('set_resources', { connId, uuid, res }),
   setDiskDiscard: (connId, uuid, target, on) => invoke('set_disk_discard', { connId, uuid, target, on }),
+  setNic: (connId, uuid, mac, network, model) => invoke('set_nic', { connId, uuid, mac, network, model }),
   setSound: (connId, uuid, model) => invoke('set_sound', { connId, uuid, model }),
   setTpm: (connId, uuid, enabled) => invoke('set_tpm', { connId, uuid, enabled }),
   setVideo: (connId, uuid, model) => invoke('set_video', { connId, uuid, model }),

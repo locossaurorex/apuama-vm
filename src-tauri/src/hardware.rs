@@ -235,6 +235,7 @@ fn parse_video(xml: &str) -> String {
         .unwrap_or_default()
 }
 
+const NIC_MODELS: [&str; 4] = ["virtio", "e1000e", "e1000", "rtl8139"];
 const SOUND_MODELS: [&str; 3] = ["ich9", "ac97", "ich6"];
 
 fn parse_sound(xml: &str) -> String {
@@ -486,6 +487,41 @@ pub async fn set_disk_discard(state: State<'_, AppState>, conn_id: String, uuid:
         let d = lookup(&c, &uuid)?;
         let mut root = load_tree(&d)?;
         apply_discard(&mut root, &target, on)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+/// Point an existing virtual-network NIC (found by MAC) at another network and/or model.
+pub fn apply_nic(root: &mut Element, mac: &str, network: &str, model: &str) -> CmdResult<()> {
+    if !NIC_MODELS.contains(&model) {
+        return Err("invalid network card model".into());
+    }
+    let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
+    for dev in devices.children.iter_mut() {
+        let XMLNode::Element(i) = dev else { continue };
+        if i.name != "interface" || i.get_child("mac").and_then(|m| m.attributes.get("address")).map(String::as_str) != Some(mac) {
+            continue;
+        }
+        if i.attributes.get("type").map(String::as_str) != Some("network") {
+            return Err("only cards on a virtual network can be edited here".into());
+        }
+        i.children.retain(|c| !matches!(c, XMLNode::Element(x) if x.name == "source" || x.name == "model"));
+        i.children.push(XMLNode::Element(elem("source", &[("network", network)], None)));
+        i.children.push(XMLNode::Element(elem("model", &[("type", model)], None)));
+        return Ok(());
+    }
+    Err("network card not found".into())
+}
+
+#[tauri::command]
+pub async fn set_nic(state: State<'_, AppState>, conn_id: String, uuid: String, mac: String, network: String, model: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_nic(&mut root, &mac, &network, &model)?;
         save_tree(&c, &root)
     })
     .await
@@ -790,6 +826,17 @@ mod tests {
         assert_eq!(disks.len(), 2);
         assert_eq!(disks[1].boot_order, Some(1));
         assert_eq!(nics[0].mac, "52:54:00:aa:bb:cc");
+    }
+
+    #[test]
+    fn nic_edit() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_nic(&mut root, "52:54:00:aa:bb:cc", "isolated", "e1000e").unwrap();
+        let out = roundtrip(&root);
+        assert!(out.contains("network=\"isolated\"") && out.contains("type=\"e1000e\""), "{out}");
+        assert!(!out.contains("network=\"default\""));
+        assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
+        assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
     }
 
     #[test]

@@ -3,7 +3,7 @@
   import { ask, confirmAsk } from './dialog.svelte.js';
   import PassthroughCard from './PassthroughCard.svelte';
   import { untrack } from 'svelte';
-  import { Cpu, MemoryStick, HardDrive, Disc, Network, ListOrdered, ChevronUp, ChevronDown, Plus, Trash2, Expand, Save, RotateCcw, Info, FolderOpen, FolderSync, Monitor, ShieldCheck, Volume2 } from '@lucide/svelte';
+  import { Cpu, MemoryStick, HardDrive, Disc, Network, ListOrdered, ChevronUp, ChevronDown, Plus, Trash2, Expand, Save, RotateCcw, Info, FolderOpen, FolderSync, Monitor, ShieldCheck, Volume2, Pencil } from '@lucide/svelte';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { hwApi, createApi } from './api.js';
   import { toast, friendlyError, fmtMem } from './store.svelte.js';
@@ -117,8 +117,11 @@
   // nics
   let newNic = $state(null);
   function startAddNic() {
-    newNic = { network: opts?.networks.find((n) => n.active)?.name ?? 'default', model: 'virtio' };
+    editNic = null; newNic = { network: opts?.networks.find((n) => n.active)?.name ?? 'default', model: 'virtio' };
   }
+  let editNic = $state(null);
+  const startEditNic = (n) => { newNic = null; editNic = { mac: n.mac, network: n.source ?? 'default', model: n.model ?? 'virtio' }; };
+  const saveNic = () => run(async () => { await hwApi.setNic(connId, uuid, editNic.mac, editNic.network, editNic.model); editNic = null; }, t('hw.nicSaved') + nextBoot());
   const addNic = () => run(async () => { await hwApi.addNic(connId, uuid, newNic); newNic = null; }, t('hw.nicAdded'));
   async function removeNic(n) {
     if (await confirmAsk(t('hw.removeNicTitle'), `${n.model ?? ''} ${n.mac} (${n.source ?? n.kind})`, { danger: true, confirmLabel: t('common.remove') }))
@@ -315,11 +318,26 @@
             <input type="checkbox" checked={n.link_up} disabled={busy} onchange={() => toggleLink(n)} /><span class="sw"></span>
             <span class="tl">{n.link_up ? t('hw.linkUp') : t('hw.linkDown')}</span>
           </label>
+          {#if n.kind === 'network'}<button class="btn ghost sm" disabled={busy} onclick={() => startEditNic(n)} title={t('hw.editNic')}><Pencil size={14} /></button>{/if}
           <button class="btn ghost sm danger" disabled={busy} onclick={() => removeNic(n)} title={t('common.remove')}><Trash2 size={14} /></button>
         </div>
       {:else}
         <p class="empty">{t('hw.noNics')}</p>
       {/each}
+      {#if editNic}
+        <div class="form">
+          <label>{t('hw.net')}<select bind:value={editNic.network}>
+            {#each opts?.networks ?? [] as nw}<option value={nw.name} disabled={!nw.active && nw.name !== editNic.network}>{nw.name}{nw.active ? '' : t('hw.stopped')}</option>{/each}
+          </select></label>
+          <label>{t('hw.model')}<select bind:value={editNic.model}>
+            <option value="virtio">{t('hw.nicVirtio')}</option><option value="e1000e">{t('hw.nicE1000')}</option><option value="e1000">e1000</option><option value="rtl8139">{t('hw.nicRtl')}</option>
+          </select></label>
+          <div class="fbtn">
+            <button class="btn ghost sm" onclick={() => (editNic = null)}>{t('common.cancel')}</button>
+            <button class="btn primary sm" disabled={busy} onclick={saveNic}>{t('common.save')}</button>
+          </div>
+        </div>
+      {/if}
       {#if newNic}
         <div class="form">
           <label>{t('hw.net')}<select bind:value={newNic.network}>

@@ -35,7 +35,7 @@
 | | Per-disk TRIM | ✅ |
 | | Disk cache / IO mode, network disks (iSCSI/NBD) | ❌ |
 | | NICs: add, remove, plug/unplug cable | ✅ |
-| | Change the network or model of an existing NIC | ❌ |
+| | Change the network or model of an existing NIC | ✅ |
 | | Removable media | ✅ |
 | | Video, sound, TPM | ✅ |
 | | Shared folders (virtiofs) | ✅ |

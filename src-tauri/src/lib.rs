@@ -58,6 +58,7 @@ pub fn run() {
             hardware::set_tpm,
             hardware::set_sound,
             hardware::set_disk_discard,
+            hardware::set_nic,
             hardware::set_boot_order,
             hardware::add_disk,
             hardware::remove_disk,

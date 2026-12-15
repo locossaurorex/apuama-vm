@@ -1,6 +1,6 @@
 <script>
   import { untrack } from 'svelte';
-  import { Network, Plus, Play, Square, Trash2, Globe, Lock, Copy, Settings2 } from '@lucide/svelte';
+  import { Network, Plus, Play, Square, Trash2, Globe, Lock, Copy, Settings2, Cable } from '@lucide/svelte';
   import { netApi } from './api.js';
   import { app, toast, friendlyError } from './store.svelte.js';
   import { confirmAsk } from './dialog.svelte.js';
@@ -59,7 +59,7 @@
   function startForm() {
     let i = 1, name = 'net1';
     while (nets.some((n) => n.name === name)) name = `net${++i}`;
-    form = { name, mode: 'nat', subnet: suggestSubnet(), dhcp: true };
+    form = { name, mode: 'nat', subnet: suggestSubnet(), dhcp: true, bridge: '' };
   }
   const create = () => run(async () => { await netApi.create(connId, form); form = null; }, t('net.created', { n: form.name }));
 
@@ -83,15 +83,21 @@
       <label>{t('net.mode')}
         <div class="seg">
           <button class:on={form.mode === 'nat'} onclick={() => (form.mode = 'nat')}><Globe size={14} /> {t('net.mode.nat')}</button>
+          <button class:on={form.mode === 'route'} onclick={() => (form.mode = 'route')}><Network size={14} /> {t('net.mode.route')}</button>
           <button class:on={form.mode === 'isolated'} onclick={() => (form.mode = 'isolated')}><Lock size={14} /> {t('net.mode.isolated')}</button>
+          <button class:on={form.mode === 'bridge'} onclick={() => (form.mode = 'bridge')}><Cable size={14} /> {t('net.mode.bridge')}</button>
         </div>
       </label>
-      <label>{t('net.subnet')}<input bind:value={form.subnet} placeholder={t('net.subnetHint')} /></label>
-      <label class="chk"><input type="checkbox" bind:checked={form.dhcp} /> {t('net.enableDhcp')}</label>
-      <small>{form.mode === 'nat' ? t('net.natHint') : t('net.isoHint')}</small>
+      {#if form.mode === 'bridge'}
+        <label>{t('net.hostBridge')}<input bind:value={form.bridge} placeholder="br0" /></label>
+      {:else}
+        <label>{t('net.subnet')}<input bind:value={form.subnet} placeholder={t('net.subnetHint')} /></label>
+        <label class="chk"><input type="checkbox" bind:checked={form.dhcp} /> {t('net.enableDhcp')}</label>
+      {/if}
+      <small>{t({ nat: 'net.natHint', route: 'net.routeHint', bridge: 'net.bridgeHint' }[form.mode] ?? 'net.isoHint')}</small>
       <div class="fbtn">
         <button class="btn ghost sm" onclick={() => (form = null)}>{t('common.cancel')}</button>
-        <button class="btn primary sm" disabled={busy || !form.name || !form.subnet} onclick={create}>{t('st.create')}</button>
+        <button class="btn primary sm" disabled={busy || !form.name || (form.mode === 'bridge' ? !form.bridge : !form.subnet)} onclick={create}>{t('st.create')}</button>
       </div>
     </div>
   {/if}

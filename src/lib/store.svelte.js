@@ -146,6 +146,7 @@ export function friendlyError(msg) {
     [/^shut the VM down/i, 'err.shutDown'],
     [/^TRIM needs a virtio/i, 'err.trimIde'],
     [/^invalid NFS server name/i, 'err.nfsHost'],
+    [/^invalid host bridge name/i, 'err.hostBridge'],
     [/^the NFS export must be/i, 'err.nfsExport'],
     [/^the VM has no writable disk to snapshot/i, 'err.noSnapDisk'],
     [/^this VM has no VNC or SPICE/i, 'err.noDisplay'],

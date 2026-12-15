@@ -57,7 +57,7 @@
 | | Upload / download volumes | ❌ |
 | **Networks** | Virtual networks: list, create, start/stop, autostart, remove | ✅ |
 | | DHCP range and reservations | ✅ |
-| | NAT, isolated, bridge modes | 🟡 (advanced modes unverified) |
+| | NAT, routed, isolated and host-bridge networks (create) | ✅ |
 | | IPv6 and routed networks | ❌ |
 | **VM management** | Clone | ✅ |
 | | Move to another host | 🟡 (shut-off only; no live migration) |

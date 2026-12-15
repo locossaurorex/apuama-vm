@@ -227,9 +227,12 @@ pub async fn network_action(state: State<'_, AppState>, conn_id: String, name: S
 #[derive(Deserialize)]
 pub struct NewNet {
     name: String,
-    mode: String,   // nat | isolated
-    subnet: String, // "192.168.150.0/24"
+    mode: String,   // nat | route | isolated | bridge
+    subnet: String, // "192.168.150.0/24" (not used by bridge)
     dhcp: bool,
+    /// existing host bridge, for mode "bridge"
+    #[serde(default)]
+    bridge: String,
 }
 
 /// "192.168.150.0/24" -> (gateway .1, prefix, dhcp .2 .. last-1)
@@ -247,25 +250,39 @@ fn plan_subnet(subnet: &str) -> CmdResult<(String, u32, String, String)> {
     Ok((a(net + 1), prefix, a(net + 2), a(bcast - 1)))
 }
 
+fn network_xml(net: &NewNet) -> CmdResult<String> {
+    if net.name.is_empty() || !net.name.chars().all(|ch| ch.is_ascii_alphanumeric() || "._-".contains(ch)) {
+        return Err("invalid name: use letters, digits, '.', '_' or '-'".into());
+    }
+    let mut x = format!("<network><name>{}</name>", esc(&net.name));
+    if net.mode == "bridge" {
+        // the VMs join a bridge that already exists on the host: no addressing here
+        if net.bridge.is_empty() || !net.bridge.chars().all(|ch| ch.is_ascii_alphanumeric() || "._-".contains(ch)) {
+            return Err("invalid host bridge name".into());
+        }
+        return Ok(x + &format!("<forward mode='bridge'/><bridge name='{}'/></network>", esc(&net.bridge)));
+    }
+    let (gw, prefix, start, end) = plan_subnet(&net.subnet)?;
+    match net.mode.as_str() {
+        "nat" => x += "<forward mode='nat'/>",
+        "route" => x += "<forward mode='route'/>",
+        _ => {}
+    }
+    // libvirt picks a free virbrN when the bridge name is omitted
+    x += "<bridge stp='on' delay='0'/>";
+    x += &format!("<ip address='{gw}' prefix='{prefix}'>");
+    if net.dhcp {
+        x += &format!("<dhcp><range start='{start}' end='{end}'/></dhcp>");
+    }
+    x += "</ip></network>";
+    Ok(x)
+}
+
 #[tauri::command]
 pub async fn create_network(state: State<'_, AppState>, conn_id: String, net: NewNet) -> CmdResult<()> {
     let c = state.conn(&conn_id)?;
     tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
-        if net.name.is_empty() || !net.name.chars().all(|ch| ch.is_ascii_alphanumeric() || "._-".contains(ch)) {
-            return Err("invalid name: use letters, digits, '.', '_' or '-'".into());
-        }
-        let (gw, prefix, start, end) = plan_subnet(&net.subnet)?;
-        let mut x = format!("<network><name>{}</name>", esc(&net.name));
-        if net.mode == "nat" {
-            x += "<forward mode='nat'/>";
-        }
-        // libvirt picks a free virbrN when the bridge name is omitted
-        x += "<bridge stp='on' delay='0'/>";
-        x += &format!("<ip address='{gw}' prefix='{prefix}'>");
-        if net.dhcp {
-            x += &format!("<dhcp><range start='{start}' end='{end}'/></dhcp>");
-        }
-        x += "</ip></network>";
+        let x = network_xml(&net)?;
         let n = Network::define_xml(&c, &x).map_err(e)?;
         n.create().map_err(e)?;
         n.set_autostart(true).map_err(e)?;
@@ -277,7 +294,25 @@ pub async fn create_network(state: State<'_, AppState>, conn_id: String, net: Ne
 
 #[cfg(test)]
 mod tests {
-    use super::plan_subnet;
+    use super::{network_xml, plan_subnet, NewNet};
+
+    fn nn(mode: &str) -> NewNet {
+        NewNet { name: "lab".into(), mode: mode.into(), subnet: "192.168.150.0/24".into(), dhcp: true, bridge: "br0".into() }
+    }
+
+    #[test]
+    fn network_modes() {
+        assert!(network_xml(&nn("nat")).unwrap().contains("forward mode='nat'"));
+        assert!(network_xml(&nn("route")).unwrap().contains("forward mode='route'"));
+        let iso = network_xml(&nn("isolated")).unwrap();
+        assert!(!iso.contains("forward") && iso.contains("dhcp"));
+        let br = network_xml(&nn("bridge")).unwrap();
+        assert!(br.contains("forward mode='bridge'") && br.contains("bridge name='br0'") && !br.contains("<ip"));
+        let mut bad = nn("bridge");
+        bad.bridge = "br0'/>".into();
+        assert!(network_xml(&bad).is_err());
+        roxmltree::Document::parse(&br).unwrap();
+    }
     #[test]
     fn mac_and_ip() {
         assert!(super::valid_mac("52:54:00:aa:BB:0c"));

@@ -49,7 +49,8 @@
 | | USB and PCI passthrough (IOMMU groups) | ✅ |
 | | Watchdog, RNG, USB tablet | ✅ |
 | | USB controller model (USB 3 / USB 2 / none) | ✅ |
-| | SCSI controllers, channels, smartcard, keyboard/mouse devices | ❌ |
+| | virtio-scsi controller for SCSI disks | ✅ (added automatically; checked with libvirt, not through the app) |
+| | Channels, smartcard, keyboard/mouse devices | ❌ |
 | | Hyper-V enlightenments, clock, SMBIOS | 🟡 (Windows defaults only; rest via XML editor) |
 | | Full XML editor | ✅ |
 | **Snapshots** | Create, revert, delete (external, work with UEFI) | ✅ |

@@ -1024,6 +1024,22 @@ pub async fn remove_share(state: State<'_, AppState>, conn_id: String, uuid: Str
 
 // ---------------------------------------------------------------- hotplug
 
+/// True when the XML already has a SCSI controller of any model.
+fn has_scsi_controller(xml: &str) -> bool {
+    roxmltree::Document::parse(xml)
+        .map(|d| d.descendants().any(|n| n.has_tag_name("controller") && n.attribute("type") == Some("scsi")))
+        .unwrap_or(false)
+}
+
+/// SCSI disks get a virtio-scsi controller (fast, hot-pluggable) instead of the
+/// slow emulated LSI one libvirt would add on its own.
+fn ensure_scsi_controller(d: &Domain) -> CmdResult<()> {
+    if !has_scsi_controller(&d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?) {
+        d.attach_device_flags("<controller type='scsi' model='virtio-scsi'/>", affect(d)).map_err(e)?;
+    }
+    Ok(())
+}
+
 fn affect(d: &Domain) -> u32 {
     let mut f = sys::VIR_DOMAIN_AFFECT_CONFIG;
     if d.is_active().unwrap_or(false) {
@@ -1092,7 +1108,11 @@ pub async fn add_network_disk(state: State<'_, AppState>, conn_id: String, uuid:
         let d = lookup(&c, &uuid)?;
         let prefix = if disk.bus == "virtio" { "vd" } else { "sd" };
         let target = next_target(&d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?, prefix)?;
-        d.attach_device_flags(&net_disk_xml(&disk, &target)?, affect(&d)).map_err(e)?;
+        let xml = net_disk_xml(&disk, &target)?;
+        if disk.bus == "scsi" {
+            ensure_scsi_controller(&d)?;
+        }
+        d.attach_device_flags(&xml, affect(&d)).map_err(e)?;
         Ok(target)
     })
     .await
@@ -1107,6 +1127,9 @@ pub async fn add_disk(state: State<'_, AppState>, conn_id: String, uuid: String,
         let prefix = if disk.bus == "virtio" { "vd" } else { "sd" };
         let target = next_target(&d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?, prefix)?;
         let name = d.get_name().map_err(e)?;
+        if disk.bus == "scsi" {
+            ensure_scsi_controller(&d)?;
+        }
         let pool = StoragePool::lookup_by_name(&c, &disk.pool).map_err(e)?;
         let vol_xml = format!(
             "<volume><name>{}-{target}.qcow2</name><capacity unit='GiB'>{}</capacity><target><format type='qcow2'/></target></volume>",
@@ -1291,6 +1314,12 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn scsi_controller_detection() {
+        assert!(!has_scsi_controller("<domain><devices><controller type='usb'/></devices></domain>"));
+        assert!(has_scsi_controller("<domain><devices><controller type='scsi' model='lsilogic'/></devices></domain>"));
     }
 
     #[test]

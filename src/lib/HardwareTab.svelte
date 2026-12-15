@@ -80,6 +80,7 @@
       run(() => hwApi.setTpm(connId, uuid, false), t('hw.tpmRemoved') + nextBoot());
   }
   const saveSound = () => run(() => hwApi.setSound(connId, uuid, sound), t('hw.savedSound') + nextBoot());
+  const setCache = (d, mode) => run(() => hwApi.setDiskCache(connId, uuid, d.target, mode), t('hw.savedCache') + nextBoot());
   const toggleTrim = (d) => run(() => hwApi.setDiskDiscard(connId, uuid, d.target, !d.discard), t('hw.savedTrim') + nextBoot());
   const saveBoot = () => run(() => hwApi.setBootOrder(connId, uuid, boot.filter((b) => b.on).map((b) => b.key), bootMenu), t('hw.savedBoot') + nextBoot());
 
@@ -281,6 +282,10 @@
               <small>{t('hw.usedHost', { a: fmtMem(d.allocation_bytes / 1024), c: fmtMem(d.capacity_bytes / 1024) })}</small>
             {/if}
           </div>
+          <select class="cache" title={t('hw.cacheHint')} disabled={busy} value={d.cache} onchange={(e) => setCache(d, e.currentTarget.value)}>
+            <option value="">{t('hw.cacheDefault')}</option>
+            {#each ['none', 'writeback', 'writethrough', 'directsync', 'unsafe'] as m}<option value={m}>{m}</option>{/each}
+          </select>
           <label class="mini" title={t(d.bus === 'ide' ? 'hw.trimIde' : 'hw.trimHint')}><input type="checkbox" checked={d.discard} disabled={busy || d.bus === 'ide'} onchange={() => toggleTrim(d)} /> TRIM</label>
           <button class="btn ghost sm" disabled={busy || !d.capacity_bytes} onclick={() => resize(d)}><Expand size={14} /> {t('hw.expand')}</button>
           <button class="btn ghost sm danger" disabled={busy} onclick={() => removeDisk(d)} title={t('common.remove')}><Trash2 size={14} /></button>
@@ -405,6 +410,7 @@
   small { font-size: 11.5px; color: var(--text-3); }
   footer { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 14px; }
   .warn { font-size: 12px; color: var(--warn); margin-right: auto; }
+  .cache { width: 130px; font-size: 12.5px; padding: 4px 6px; }
   .mini { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
   .boot { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .boot li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }

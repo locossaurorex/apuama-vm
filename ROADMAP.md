@@ -33,7 +33,8 @@
 | | Change firmware after creation | ❌ |
 | | Disks: add, grow, remove | ✅ |
 | | Per-disk TRIM | ✅ |
-| | Disk cache / IO mode, network disks (iSCSI/NBD) | ❌ |
+| | Disk cache mode | ✅ |
+| | Disk IO mode, network disks (iSCSI/NBD) | ❌ |
 | | NICs: add, remove, plug/unplug cable | ✅ |
 | | Change the network or model of an existing NIC | ✅ |
 | | Removable media | ✅ |

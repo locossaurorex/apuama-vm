@@ -25,6 +25,8 @@ pub struct Disk {
     format: Option<String>,
     /// TRIM/discard passed to the image (driver discard='unmap')
     discard: bool,
+    /// driver cache mode ("" = libvirt default)
+    cache: String,
     boot_order: Option<u32>,
     capacity_bytes: Option<u64>,
     allocation_bytes: Option<u64>,
@@ -130,6 +132,7 @@ fn parse_hw(xml: &str) -> CmdResult<(u32, u64, String, String, Option<String>, b
                 device: d.attribute("device").unwrap_or("disk").into(),
                 source: child(&d, "source").and_then(|s| s.attribute("file").or(s.attribute("dev")).or(s.attribute("volume"))).map(String::from),
                 format: child(&d, "driver").and_then(|s| s.attribute("type")).map(String::from),
+                cache: child(&d, "driver").and_then(|s| s.attribute("cache")).unwrap_or("").into(),
                 discard: child(&d, "driver").and_then(|s| s.attribute("discard")) == Some("unmap"),
                 boot_order: boot_of(&d),
                 capacity_bytes: None,
@@ -301,6 +304,46 @@ pub fn apply_video(root: &mut Element, model: &str) -> CmdResult<()> {
         }
     }
     Ok(())
+}
+
+const DISK_CACHES: [&str; 6] = ["", "none", "writeback", "writethrough", "directsync", "unsafe"];
+
+/// Set the cache mode of one disk ("" = libvirt default).
+pub fn apply_cache(root: &mut Element, target: &str, mode: &str) -> CmdResult<()> {
+    if !DISK_CACHES.contains(&mode) {
+        return Err("invalid cache mode".into());
+    }
+    let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
+    for dev in devices.children.iter_mut() {
+        let XMLNode::Element(d) = dev else { continue };
+        if d.name != "disk" || d.get_child("target").and_then(|t| t.attributes.get("dev")).map(String::as_str) != Some(target) {
+            continue;
+        }
+        if d.get_child("driver").is_none() {
+            d.children.insert(0, XMLNode::Element(elem("driver", &[("name", "qemu")], None)));
+        }
+        let drv = d.get_mut_child("driver").unwrap();
+        if mode.is_empty() {
+            drv.attributes.remove("cache");
+        } else {
+            drv.attributes.insert("cache".into(), mode.into());
+        }
+        return Ok(());
+    }
+    Err(format!("no disk {target}"))
+}
+
+#[tauri::command]
+pub async fn set_disk_cache(state: State<'_, AppState>, conn_id: String, uuid: String, target: String, mode: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_cache(&mut root, &target, &mode)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
 }
 
 /// Turn TRIM/discard on or off for one disk, so deleted guest data shrinks a sparse image.
@@ -837,6 +880,19 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn disk_cache() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_cache(&mut root, "vda", "none").unwrap();
+        let out = roundtrip(&root);
+        assert!(out.contains("cache=\"none\""), "{out}");
+        assert_eq!(parse_hw(&out).unwrap().6[0].cache, "none");
+        apply_cache(&mut root, "vda", "").unwrap();
+        assert!(!roundtrip(&root).contains("cache="));
+        assert!(apply_cache(&mut root, "vda", "fast").is_err());
+        assert!(apply_cache(&mut root, "vdz", "none").is_err());
     }
 
     #[test]

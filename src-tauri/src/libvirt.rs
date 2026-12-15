@@ -326,6 +326,35 @@ pub async fn rename_vm(state: State<'_, AppState>, conn_id: String, uuid: String
     .map_err(|x| x.to_string())?
 }
 
+/// The VM's free-text notes (libvirt's <description>); empty when none.
+#[tauri::command]
+pub async fn get_description(state: State<'_, AppState>, conn_id: String, uuid: String) -> CmdResult<String> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<String> {
+        let d = lookup(&c, &uuid)?;
+        let flag = if d.is_active().unwrap_or(false) && !d.is_persistent().unwrap_or(true) { sys::VIR_DOMAIN_AFFECT_LIVE } else { sys::VIR_DOMAIN_AFFECT_CONFIG };
+        // libvirt reports "no description" as an error
+        Ok(d.get_metadata(sys::VIR_DOMAIN_METADATA_DESCRIPTION as i32, None, flag).unwrap_or_default())
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+/// Save the VM's notes; an empty text removes the <description>.
+#[tauri::command]
+pub async fn set_description(state: State<'_, AppState>, conn_id: String, uuid: String, text: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let flag = if d.is_persistent().unwrap_or(true) { sys::VIR_DOMAIN_AFFECT_CONFIG } else { sys::VIR_DOMAIN_AFFECT_LIVE };
+        let text = text.trim();
+        let meta = if text.is_empty() { None } else { Some(text) };
+        d.set_metadata(sys::VIR_DOMAIN_METADATA_DESCRIPTION as i32, meta, None, None, flag).map(|_| ()).map_err(e)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
 /// Remove a VM definition (with NVRAM, TPM state and snapshot metadata) and, if asked,
 /// its writable disk files. A disk is only deleted when it lives in a storage pool and no
 /// other VM uses it; everything kept is returned so the UI can say so.

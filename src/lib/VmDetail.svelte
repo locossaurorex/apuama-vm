@@ -18,6 +18,24 @@
   let { connId, dom } = $props();
   let migrating = $state(false);
 
+  // free-text notes (libvirt <description>); saved when the field loses focus
+  let notes = $state('');
+  let notesOrig = $state('');
+  $effect(() => {
+    const cid = connId, uuid = dom.uuid;
+    notes = notesOrig = '';
+    api.getDescription(cid, uuid).then((v) => { if (dom.uuid === uuid) notes = notesOrig = v; }).catch(() => {});
+  });
+  async function saveNotes() {
+    if (notes === notesOrig) return;
+    try {
+      await api.setDescription(connId, dom.uuid, notes);
+      notesOrig = notes;
+    } catch (e) {
+      toast(friendlyError(String(e)));
+    }
+  }
+
   let io = $derived(dom.io_bps ?? [0, 0, 0, 0]);
   let hist = $derived(app.history[`${connId}|${dom.uuid}`] ?? { cpu: [], mem: [], disk: [], net: [] });
   let host = $derived(app.hosts.find((h) => h.id === connId));
@@ -134,6 +152,9 @@
           <dd><label class="switch"><input type="checkbox" checked={dom.autostart}
             onchange={(e) => act(connId, dom.uuid, e.currentTarget.checked ? 'autostart-on' : 'autostart-off')} /><span></span></label></dd>
         </dl>
+        <label class="notes">{t('vm.notes')}
+          <textarea rows="3" bind:value={notes} onblur={saveNotes} placeholder={t('vm.notesHint')}></textarea>
+        </label>
       </div>
 
       <MediaCard {connId} {dom} />
@@ -184,6 +205,8 @@
   .info h3 { margin: 0 0 14px; font-size: 15px; }
   dl { display: grid; grid-template-columns: 180px 1fr; gap: 12px 16px; margin: 0; font-size: 14px; }
   dt { color: var(--text-3); } dd { margin: 0; }
+  .notes { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; font-size: 14px; color: var(--text-3); }
+  .notes textarea { resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; padding: 8px 10px; font: inherit; }
   .mono { font-family: ui-monospace, monospace; font-size: 12.5px; }
   .danger-zone { display: flex; justify-content: flex-end; gap: 8px; }
   .switch { position: relative; display: inline-block; width: 38px; height: 22px; }

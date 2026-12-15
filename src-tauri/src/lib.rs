@@ -61,6 +61,7 @@ pub fn run() {
             hardware::set_disk_cache,
             hardware::set_firmware,
             hardware::set_balloon,
+            hardware::set_clock,
             hardware::set_vcpu_current,
             hardware::set_cpuset,
             hardware::add_network_disk,

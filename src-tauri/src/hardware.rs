@@ -68,6 +68,8 @@ pub struct Hardware {
     tpm: bool,
     /// optional devices present: tablet, rng, watchdog
     usb: String,
+    /// guest clock: "utc" or "localtime" (Windows expects localtime)
+    clock: String,
     /// vCPUs online now (`<vcpu current>`); equals `vcpus` unless some are held offline
     vcpu_current: u32,
     /// host CPUs the vCPUs may run on, e.g. "0-3,8"; empty = any
@@ -200,6 +202,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             cpu_threads: parse_threads(&inactive),
             tpm: parse_tpm(&inactive),
             usb: parse_usb(&inactive),
+            clock: parse_clock(&inactive),
             vcpu_current: parse_vcpu_current(&inactive),
             cpuset: parse_cpuset(&inactive),
             extras: parse_extras(&inactive),
@@ -336,6 +339,40 @@ pub async fn set_firmware(state: State<'_, AppState>, conn_id: String, uuid: Str
 }
 
 const EXTRAS: [&str; 4] = ["tablet", "rng", "watchdog", "panic"];
+
+fn parse_clock(xml: &str) -> String {
+    roxmltree::Document::parse(xml)
+        .ok()
+        .and_then(|d| d.root_element().children().find(|n| n.has_tag_name("clock")).and_then(|c| c.attribute("offset").map(String::from)))
+        .unwrap_or_else(|| "utc".into())
+}
+
+/// Guest clock offset. Windows keeps local time in the hardware clock, Linux keeps UTC.
+pub fn apply_clock(root: &mut Element, offset: &str) -> CmdResult<()> {
+    if !matches!(offset, "utc" | "localtime") {
+        return Err("unknown clock offset".into());
+    }
+    match root.get_mut_child("clock") {
+        Some(c) => {
+            c.attributes.insert("offset".into(), offset.into());
+        }
+        None => root.children.push(XMLNode::Element(elem("clock", &[("offset", offset)], None))),
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_clock(state: State<'_, AppState>, conn_id: String, uuid: String, offset: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_clock(&mut root, &offset)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
 
 fn parse_vcpu_current(xml: &str) -> u32 {
     roxmltree::Document::parse(xml)
@@ -1315,6 +1352,19 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn clock_offset() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_clock(&mut root, "localtime").unwrap();
+        assert_eq!(parse_clock(&roundtrip(&root)), "localtime");
+        apply_clock(&mut root, "utc").unwrap();
+        let out = roundtrip(&root);
+        assert_eq!(parse_clock(&out), "utc");
+        assert_eq!(out.matches("<clock").count(), 1);
+        assert!(apply_clock(&mut root, "x'/>").is_err());
+        assert_eq!(parse_clock("<domain/>"), "utc");
     }
 
     #[test]

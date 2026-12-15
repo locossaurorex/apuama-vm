@@ -90,6 +90,7 @@ export default {
   'hw.pin': 'Fijación de CPU', 'hw.pinHint': 'CPU del host que la VM puede usar, p. ej. 0-3,8 (el host tiene {v}, numeradas desde 0). Vacío = cualquiera. Se aplica en el próximo arranque.', 'err.cpuset': 'Conjunto de CPU no válido: usa números y rangos como 0-3,8, dentro de las CPU del host.',
   'hw.online': 'vCPU activas', 'hw.onlineHint': 'Mantiene parte de las vCPU de la VM apagadas y las enciende después, incluso con la VM en marcha. Apagarlas requiere soporte del invitado (Linux lo tiene).', 'hw.onlineSaved': 'vCPU activas cambiadas.', 'err.vcpuOnline': 'Las vCPU activas deben estar entre 1 y el número de vCPU de la VM.',
   'hw.xPanic': 'Aviso de fallo', 'hw.xPanicHint': 'pvpanic: permite al invitado avisar al host de que se bloqueó (aparece en el log de libvirt).',
+  'hw.clock': 'Reloj del invitado', 'hw.clockUtc': 'UTC (Linux, macOS)', 'hw.clockLocal': 'Hora local (Windows)', 'hw.clockHint': 'Windows guarda la hora local en el reloj de hardware; con la opción equivocada la hora queda desfasada por la zona horaria.', 'hw.clockSaved': 'Reloj cambiado.',
   'hw.cpuMem': 'Procesador y memoria', 'hw.vcpus': 'vCPU', 'hw.hostCpus': 'Host: {n} CPU lógicas', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Se aplica en el próximo arranque', 'hw.nextBootSuffix': ' Se aplica en el próximo arranque de la VM.',
   'hw.savedRes': 'CPU/memoria guardadas.', 'hw.bootOrder': 'Orden de arranque', 'hw.bootMenu': 'Menú de arranque', 'hw.savedBoot': 'Orden de arranque guardado.',

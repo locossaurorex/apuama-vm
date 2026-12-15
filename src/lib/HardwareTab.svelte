@@ -332,6 +332,15 @@
         </label>
       {/each}
       <div class="res modebox">
+        <div class="rhead"><Cpu size={15} /> {t('hw.clock')}</div>
+        <select value={hw.clock} disabled={busy || running} title={running ? t('hw.fwOff') : ''} onchange={(e) => run(() => hwApi.setClock(connId, uuid, e.currentTarget.value), t('hw.clockSaved'))}>
+          {#if !['utc', 'localtime'].includes(hw.clock)}<option value={hw.clock}>{hw.clock}</option>{/if}
+          <option value="utc">{t('hw.clockUtc')}</option>
+          <option value="localtime">{t('hw.clockLocal')}</option>
+        </select>
+        <small>{t('hw.clockHint')}</small>
+      </div>
+      <div class="res modebox">
         <div class="rhead"><Usb size={15} /> {t('hw.usbCtl')}</div>
         <select value={hw.usb} disabled={busy || running} title={running ? t('hw.fwOff') : ''} onchange={(e) => run(() => hwApi.setUsbController(connId, uuid, e.currentTarget.value), t('hw.usbSaved'))}>
           {#if !['qemu-xhci', 'nec-xhci', 'ich9-ehci1', 'none'].includes(hw.usb)}<option value={hw.usb}>{hw.usb}</option>{/if}

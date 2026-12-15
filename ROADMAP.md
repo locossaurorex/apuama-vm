@@ -50,7 +50,8 @@
 | | Watchdog, RNG, USB tablet | ✅ |
 | | USB controller model (USB 3 / USB 2 / none) | ✅ |
 | | virtio-scsi controller for SCSI disks | ✅ (added automatically; checked with libvirt, not through the app) |
-| | Channels, smartcard, keyboard/mouse devices | ❌ |
+| | Crash notifier (pvpanic) | ✅ (libvirt started a VM with it; not toggled through the app) |
+| | Smartcard, channels, keyboard/mouse devices | ❌ (smartcard: this QEMU lacks support, so not offered) |
 | | Hyper-V enlightenments, clock, SMBIOS | 🟡 (Windows defaults only; rest via XML editor) |
 | | Full XML editor | ✅ |
 | **Snapshots** | Create, revert, delete (external, work with UEFI) | ✅ |

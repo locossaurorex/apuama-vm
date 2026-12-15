@@ -325,7 +325,7 @@
 
     <section class="card">
       <header><h3><Cpu size={16} /> {t('hw.extras')}</h3></header>
-      {#each [['tablet', 'hw.xTablet'], ['rng', 'hw.xRng'], ['watchdog', 'hw.xWatchdog']] as [k, label]}
+      {#each [['tablet', 'hw.xTablet'], ['rng', 'hw.xRng'], ['watchdog', 'hw.xWatchdog'], ['panic', 'hw.xPanic']] as [k, label]}
         <label class="tg xrow">
           <input type="checkbox" checked={hw.extras.includes(k)} disabled={busy} onchange={(e) => toggleExtra(k, e.currentTarget.checked)} /><span class="sw"></span>
           <div><b>{t(label)}</b><small>{t(label + 'Hint')}</small></div>

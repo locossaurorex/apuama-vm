@@ -335,7 +335,7 @@ pub async fn set_firmware(state: State<'_, AppState>, conn_id: String, uuid: Str
     .map_err(|x| x.to_string())?
 }
 
-const EXTRAS: [&str; 3] = ["tablet", "rng", "watchdog"];
+const EXTRAS: [&str; 4] = ["tablet", "rng", "watchdog", "panic"];
 
 fn parse_vcpu_current(xml: &str) -> u32 {
     roxmltree::Document::parse(xml)
@@ -502,6 +502,7 @@ pub fn apply_extra(root: &mut Element, kind: &str, on: bool) -> CmdResult<()> {
         let dev = match kind {
             "tablet" => elem("input", &[("type", "tablet"), ("bus", "usb")], None),
             "watchdog" => elem("watchdog", &[("model", "i6300esb"), ("action", "reset")], None),
+            "panic" => elem("panic", &[("model", "isa")], None),
             _ => {
                 let mut r = elem("rng", &[("model", "virtio")], None);
                 r.children.push(XMLNode::Element(elem("backend", &[("model", "random")], Some("/dev/urandom"))));
@@ -1410,12 +1411,12 @@ mod tests {
             apply_extra(&mut root, k, true).unwrap(); // idempotent
         }
         let out = roundtrip(&root);
-        assert_eq!(parse_extras(&out), vec!["tablet", "rng", "watchdog"]);
+        assert_eq!(parse_extras(&out), vec!["tablet", "rng", "watchdog", "panic"]);
         assert_eq!(out.matches("<rng").count(), 1);
         assert_eq!(out.matches("type=\"tablet\"").count(), 1);
         apply_extra(&mut root, "tablet", false).unwrap();
         apply_extra(&mut root, "watchdog", false).unwrap();
-        assert_eq!(parse_extras(&roundtrip(&root)), vec!["rng"]);
+        assert_eq!(parse_extras(&roundtrip(&root)), vec!["rng", "panic"]);
         assert!(apply_extra(&mut root, "usb", true).is_err());
     }
 

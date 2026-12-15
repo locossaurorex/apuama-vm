@@ -1,7 +1,9 @@
 //! Storage pools and volumes (phase 4).
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use std::io::{Read, Write};
+use tauri::{AppHandle, Emitter, State};
+use virt::stream::Stream;
 use virt::connect::Connect;
 use virt::storage_pool::StoragePool;
 use virt::storage_vol::StorageVol;
@@ -257,6 +259,127 @@ pub async fn clone_volume(state: State<'_, AppState>, conn_id: String, pool: Str
     .map_err(|x| x.to_string())?
 }
 
+#[derive(Serialize, Clone)]
+struct XferProgress {
+    name: String,
+    done: u64,
+    total: u64,
+}
+
+/// Copy a file of the computer running Apuama into a new raw volume of the pool
+/// (works for remote hosts too: the data is streamed through libvirt).
+fn upload_file(c: &Connect, pool: &str, path: &str, progress: &dyn Fn(&str, u64, u64)) -> CmdResult<String> {
+    let name = std::path::Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+    if !valid_name(&name) {
+        return Err("invalid name: use letters, digits, '.', '_' or '-'".into());
+    }
+    let mut file = std::fs::File::open(path).map_err(|x| x.to_string())?;
+    let total = file.metadata().map_err(|x| x.to_string())?.len();
+    if total == 0 {
+        return Err("the file is empty".into());
+    }
+    let p = StoragePool::lookup_by_name(c, pool).map_err(e)?;
+    if StorageVol::lookup_by_name(&p, &name).is_ok() {
+        return Err(format!("a volume named \"{name}\" already exists in this pool"));
+    }
+    let xml = format!("<volume><name>{}</name><capacity unit='bytes'>{total}</capacity><target><format type='raw'/></target></volume>", esc(&name));
+    let vol = StorageVol::create_xml(&p, &xml, 0).map_err(e)?;
+    let res = (|| -> CmdResult<()> {
+        let tx = Stream::new(c, 0).map_err(e)?;
+        vol.upload(&tx, 0, total, 0).map_err(e)?;
+        let mut buf = vec![0u8; 4 << 20];
+        let (mut done, mut last) = (0u64, 0u64);
+        let r = (|| -> CmdResult<()> {
+            loop {
+                let n = file.read(&mut buf).map_err(|x| x.to_string())?;
+                if n == 0 {
+                    return Ok(());
+                }
+                let mut off = 0;
+                while off < n {
+                    off += tx.send(&buf[off..n]).map_err(e)?;
+                }
+                done += n as u64;
+                if done - last >= 32 << 20 {
+                    last = done;
+                    progress(&name, done, total);
+                }
+            }
+        })();
+        match r {
+            Ok(()) => tx.finish().map_err(e),
+            Err(err) => {
+                let _ = tx.abort();
+                Err(err)
+            }
+        }
+    })();
+    if let Err(err) = res {
+        let _ = vol.delete(0);
+        return Err(err);
+    }
+    vol.get_path().map_err(e)
+}
+
+#[tauri::command]
+pub async fn upload_volume(app: AppHandle, state: State<'_, AppState>, conn_id: String, pool: String, path: String) -> CmdResult<String> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        upload_file(&c, &pool, &path, &|name, done, total| {
+            let _ = app.emit("vol-progress", XferProgress { name: name.into(), done, total });
+        })
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+/// Save a volume to a file on the computer running Apuama.
+fn download_file(c: &Connect, pool: &str, name: &str, dest: &str, progress: &dyn Fn(&str, u64, u64)) -> CmdResult<()> {
+    let p = StoragePool::lookup_by_name(c, pool).map_err(e)?;
+    let vol = StorageVol::lookup_by_name(&p, name).map_err(e)?;
+    let total = vol.get_info().map_err(e)?.capacity;
+    let mut out = std::fs::File::create(dest).map_err(|x| x.to_string())?;
+    let rx = Stream::new(c, 0).map_err(e)?;
+    vol.download(&rx, 0, 0, 0).map_err(e)?;
+    let mut buf = vec![0u8; 4 << 20];
+    let (mut done, mut last) = (0u64, 0u64);
+    let r = (|| -> CmdResult<()> {
+        loop {
+            let n = rx.recv(&mut buf).map_err(e)?;
+            if n == 0 {
+                return Ok(());
+            }
+            out.write_all(&buf[..n]).map_err(|x| x.to_string())?;
+            done += n as u64;
+            if done - last >= 32 << 20 {
+                last = done;
+                progress(name, done, total);
+            }
+        }
+    })();
+    match r {
+        Ok(()) => rx.finish().map_err(e),
+        Err(err) => {
+            let _ = rx.abort();
+            drop(out);
+            let _ = std::fs::remove_file(dest);
+            Err(err)
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn download_volume(app: AppHandle, state: State<'_, AppState>, conn_id: String, pool: String, name: String, dest: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        download_file(&c, &pool, &name, &dest, &|n, done, total| {
+            let _ = app.emit("vol-progress", XferProgress { name: n.into(), done, total });
+        })
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
 #[tauri::command]
 pub async fn delete_volume(state: State<'_, AppState>, conn_id: String, pool: String, name: String) -> CmdResult<()> {
     let c = state.conn(&conn_id)?;
@@ -280,6 +403,28 @@ mod tests {
 
     fn np(kind: &str) -> NewPool {
         NewPool { name: "nas".into(), path: "/mnt/nas".into(), kind: kind.into(), host: "192.168.1.5".into(), export: "/srv/vms".into() }
+    }
+
+    /// Needs libvirt on qemu:///system and a dir pool named by APUAMA_TEST_POOL.
+    #[test]
+    #[ignore]
+    fn upload_download_roundtrip() {
+        let pool = std::env::var("APUAMA_TEST_POOL").expect("APUAMA_TEST_POOL");
+        let dir = std::env::var("APUAMA_TEST_DIR").expect("APUAMA_TEST_DIR");
+        let c = Connect::open(Some("qemu:///system")).unwrap();
+        let src = format!("{dir}/rt-src.img");
+        let data: Vec<u8> = (0..(40u64 << 20)).map(|i| (i.wrapping_mul(2654435761) >> 7) as u8).collect();
+        std::fs::write(&src, &data).unwrap();
+        let ticks = std::cell::Cell::new(0);
+        let path = upload_file(&c, &pool, &src, &|_, _, _| ticks.set(ticks.get() + 1)).unwrap();
+        assert!(path.ends_with("rt-src.img"));
+        assert!(ticks.get() >= 1, "progress was reported");
+        assert!(upload_file(&c, &pool, &src, &|_, _, _| {}).is_err(), "duplicate name is refused");
+        let dst = format!("{dir}/rt-dst.img");
+        download_file(&c, &pool, "rt-src.img", &dst, &|_, _, _| {}).unwrap();
+        assert_eq!(std::fs::read(&dst).unwrap(), data);
+        let p = StoragePool::lookup_by_name(&c, &pool).unwrap();
+        StorageVol::lookup_by_name(&p, "rt-src.img").unwrap().delete(0).unwrap();
     }
 
     #[test]

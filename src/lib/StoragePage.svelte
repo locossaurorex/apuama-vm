@@ -1,7 +1,8 @@
 <script>
   import { untrack } from 'svelte';
-  import { open as openDialog } from '@tauri-apps/plugin-dialog';
-  import { Database, HardDrive, Plus, Play, Square, RefreshCw, Trash2, FolderOpen, FileBox, Search, Copy } from '@lucide/svelte';
+  import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
+  import { listen } from '@tauri-apps/api/event';
+  import { Database, HardDrive, Plus, Play, Square, RefreshCw, Trash2, FolderOpen, FileBox, Search, Copy, Upload, Download } from '@lucide/svelte';
   import { storageApi } from './api.js';
   import { app, toast, friendlyError, fmtMem } from './store.svelte.js';
   import { confirmAsk, ask } from './dialog.svelte.js';
@@ -62,6 +63,25 @@
   }
   const createPool = () => run(async () => { await storageApi.createPool(connId, newPool); sel = newPool.name; newPool = null; }, t('st.poolCreated', { n: newPool.name }));
   const createVol = () => run(async () => { await storageApi.createVolume(connId, pool.name, newVol); newVol = null; }, t('st.volCreated', { n: newVol.name }));
+  // progress of an upload/download (events come from the backend every ~32 MiB)
+  let xfer = $state(null); // { name, done, total }
+  $effect(() => {
+    const un = listen('vol-progress', (ev) => { if (xfer && ev.payload.name === xfer.name) xfer = { ...xfer, done: ev.payload.done, total: ev.payload.total }; });
+    return () => { un.then((f) => f()); };
+  });
+  async function uploadVol() {
+    const f = await openDialog({ multiple: false });
+    if (!f) return;
+    const name = f.split(/[\\/]/).pop();
+    xfer = { name, done: 0, total: 0 };
+    try { await run(() => storageApi.uploadVolume(connId, pool.name, f), t('st.volUploaded', { n: name })); } finally { xfer = null; }
+  }
+  async function downloadVol(v) {
+    const dest = await saveDialog({ defaultPath: v.name });
+    if (!dest) return;
+    xfer = { name: v.name, done: 0, total: v.capacity };
+    try { await run(() => storageApi.downloadVolume(connId, pool.name, v.name, dest), t('st.volDownloaded', { n: v.name })); } finally { xfer = null; }
+  }
   async function cloneVol(v) {
     const r = await ask({ title: t('st.cloneVolTitle', { n: v.name }), input: { label: t('st.volName'), value: v.name.replace(/(\.[^.]+)?$/, '-copy$1') }, confirmLabel: t('st.cloneVol') });
     const name = r?.value?.trim();
@@ -153,6 +173,7 @@
                 <b title={v.path}>{v.name}</b>
                 <small>{v.format ?? '?'} · {gib(v.allocation)} / {gib(v.capacity)} · {v.used_by.length ? t('st.usedBy', { v: v.used_by.join(', ') }) : t('st.unused')}</small>
               </div>
+              <button class="btn ghost sm" disabled={busy} title={t('st.download')} onclick={() => downloadVol(v)}><Download size={14} /></button>
               <button class="btn ghost sm" disabled={busy} title={t('st.cloneVol')} onclick={() => cloneVol(v)}><Copy size={14} /></button>
               <button class="btn ghost sm danger" disabled={busy || v.used_by.length > 0} title={v.used_by.length ? t('st.inUse') : t('st.delete')} onclick={() => deleteVol(v)}><Trash2 size={14} /></button>
             </div>
@@ -174,6 +195,8 @@
             </div>
           {:else}
             <button class="btn sm addvol" disabled={busy} onclick={() => (newVol = { name: 'disk.qcow2', size_gib: 20, format: 'qcow2' })}><Plus size={14} /> {t('st.newVolume')}</button>
+            <button class="btn sm" disabled={busy} onclick={uploadVol}><Upload size={14} /> {t('st.upload')}</button>
+            {#if xfer}<span class="xfer">{xfer.name} · {xfer.total ? Math.round((xfer.done / xfer.total) * 100) + '%' : '…'}</span>{/if}
           {/if}
         {/if}
       </div>
@@ -182,6 +205,7 @@
 </section>
 
 <style>
+  .xfer { font-size: 12.5px; color: var(--text-2); margin-left: 8px; }
   .page { padding: 28px 32px; display: flex; flex-direction: column; gap: 18px; height: 100%; overflow: auto; }
   header { display: flex; justify-content: space-between; align-items: flex-end; }
   h1 { margin: 0; font-size: 30px; font-weight: 650; letter-spacing: -.02em; }

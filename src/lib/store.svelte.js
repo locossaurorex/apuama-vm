@@ -147,6 +147,8 @@ export function friendlyError(msg) {
     [/^TRIM needs a virtio/i, 'err.trimIde'],
     [/^invalid NFS server name/i, 'err.nfsHost'],
     [/^invalid host bridge name/i, 'err.hostBridge'],
+    [/^the file is empty/i, 'err.emptyFile'],
+    [/^a volume named "([^"]+)" already exists in this pool/i, 'err.volExists'],
     [/^the NFS export must be/i, 'err.nfsExport'],
     [/^the VM has no writable disk to snapshot/i, 'err.noSnapDisk'],
     [/^this VM has no VNC or SPICE/i, 'err.noDisplay'],

@@ -331,6 +331,10 @@
           <div><b>{t(label)}</b><small>{t(label + 'Hint')}</small></div>
         </label>
       {/each}
+      <label class="tg xrow">
+        <input type="checkbox" checked={hw.hyperv} disabled={busy || running} onchange={(e) => run(() => hwApi.setHyperv(connId, uuid, e.currentTarget.checked), t('hw.savedExtra'))} /><span class="sw"></span>
+        <div><b>{t('hw.hyperv')}</b><small>{t('hw.hypervHint')}</small></div>
+      </label>
       <div class="res modebox">
         <div class="rhead"><Cpu size={15} /> {t('hw.clock')}</div>
         <select value={hw.clock} disabled={busy || running} title={running ? t('hw.fwOff') : ''} onchange={(e) => run(() => hwApi.setClock(connId, uuid, e.currentTarget.value), t('hw.clockSaved'))}>

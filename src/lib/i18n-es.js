@@ -91,6 +91,7 @@ export default {
   'hw.online': 'vCPU activas', 'hw.onlineHint': 'Mantiene parte de las vCPU de la VM apagadas y las enciende después, incluso con la VM en marcha. Apagarlas requiere soporte del invitado (Linux lo tiene).', 'hw.onlineSaved': 'vCPU activas cambiadas.', 'err.vcpuOnline': 'Las vCPU activas deben estar entre 1 y el número de vCPU de la VM.',
   'hw.xPanic': 'Aviso de fallo', 'hw.xPanicHint': 'pvpanic: permite al invitado avisar al host de que se bloqueó (aparece en el log de libvirt).',
   'hw.clock': 'Reloj del invitado', 'hw.clockUtc': 'UTC (Linux, macOS)', 'hw.clockLocal': 'Hora local (Windows)', 'hw.clockHint': 'Windows guarda la hora local en el reloj de hardware; con la opción equivocada la hora queda desfasada por la zona horaria.', 'hw.clockSaved': 'Reloj cambiado.',
+  'hw.hyperv': 'Optimizaciones Hyper-V', 'hw.hypervHint': 'Hace los invitados Windows más rápidos y ligeros para el host. Solo para Windows; apaga la VM para cambiarlo.',
   'hw.cpuMem': 'Procesador y memoria', 'hw.vcpus': 'vCPU', 'hw.hostCpus': 'Host: {n} CPU lógicas', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Se aplica en el próximo arranque', 'hw.nextBootSuffix': ' Se aplica en el próximo arranque de la VM.',
   'hw.savedRes': 'CPU/memoria guardadas.', 'hw.bootOrder': 'Orden de arranque', 'hw.bootMenu': 'Menú de arranque', 'hw.savedBoot': 'Orden de arranque guardado.',

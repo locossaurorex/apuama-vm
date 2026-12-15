@@ -53,7 +53,8 @@
 | | Crash notifier (pvpanic) | ✅ |
 | | Smartcard, channels, keyboard/mouse devices | ❌ (smartcard: this QEMU lacks support, so not offered) |
 | | Guest clock (UTC / local time) | ✅ |
-| | Hyper-V enlightenments, SMBIOS | 🟡 (Windows defaults only; rest via XML editor) |
+| | Hyper-V enlightenments toggle | ✅ |
+| | SMBIOS, individual Hyper-V flags | ❌ (XML editor) |
 | | Full XML editor | ✅ |
 | **Snapshots** | Create, revert, delete (external, work with UEFI) | ✅ |
 | | Internal snapshots | ❌ (on purpose) |

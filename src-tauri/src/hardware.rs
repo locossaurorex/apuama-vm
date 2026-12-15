@@ -68,6 +68,7 @@ pub struct Hardware {
     tpm: bool,
     /// optional devices present: tablet, rng, watchdog
     usb: String,
+    hyperv: bool,
     /// guest clock: "utc" or "localtime" (Windows expects localtime)
     clock: String,
     /// vCPUs online now (`<vcpu current>`); equals `vcpus` unless some are held offline
@@ -202,6 +203,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             cpu_threads: parse_threads(&inactive),
             tpm: parse_tpm(&inactive),
             usb: parse_usb(&inactive),
+            hyperv: parse_hyperv(&inactive),
             clock: parse_clock(&inactive),
             vcpu_current: parse_vcpu_current(&inactive),
             cpuset: parse_cpuset(&inactive),
@@ -339,6 +341,54 @@ pub async fn set_firmware(state: State<'_, AppState>, conn_id: String, uuid: Str
 }
 
 const EXTRAS: [&str; 4] = ["tablet", "rng", "watchdog", "panic"];
+
+fn parse_hyperv(xml: &str) -> bool {
+    roxmltree::Document::parse(xml)
+        .map(|d| d.descendants().any(|n| n.has_tag_name("hyperv")))
+        .unwrap_or(false)
+}
+
+/// Hyper-V enlightenments make Windows guests faster and lighter on the host.
+pub fn apply_hyperv(root: &mut Element, on: bool) -> CmdResult<()> {
+    if root.get_child("features").is_none() {
+        root.children.push(XMLNode::Element(elem("features", &[], None)));
+    }
+    let f = root.get_mut_child("features").unwrap();
+    remove_children(f, "hyperv");
+    if on {
+        let mut h = elem("hyperv", &[("mode", "custom")], None);
+        for (n, extra) in [("relaxed", None), ("vapic", None), ("spinlocks", Some(("retries", "8191"))), ("vpindex", None), ("synic", None), ("stimer", None)] {
+            let mut a = vec![("state", "on")];
+            if let Some(x) = extra {
+                a.push(x);
+            }
+            h.children.push(XMLNode::Element(elem(n, &a, None)));
+        }
+        f.children.push(XMLNode::Element(h));
+    }
+    if root.get_child("clock").is_none() {
+        root.children.push(XMLNode::Element(elem("clock", &[("offset", "localtime")], None)));
+    }
+    let clock = root.get_mut_child("clock").unwrap();
+    clock.children.retain(|c| !matches!(c, XMLNode::Element(t) if t.name == "timer" && t.attributes.get("name").map(String::as_str) == Some("hypervclock")));
+    if on {
+        clock.children.push(XMLNode::Element(elem("timer", &[("name", "hypervclock"), ("present", "yes")], None)));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_hyperv(state: State<'_, AppState>, conn_id: String, uuid: String, on: bool) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_hyperv(&mut root, on)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
 
 fn parse_clock(xml: &str) -> String {
     roxmltree::Document::parse(xml)
@@ -1352,6 +1402,20 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn hyperv_toggle() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_hyperv(&mut root, true).unwrap();
+        apply_hyperv(&mut root, true).unwrap();
+        let out = roundtrip(&root);
+        assert!(parse_hyperv(&out));
+        assert_eq!(out.matches("<hyperv").count(), 1, "{out}");
+        assert_eq!(out.matches("hypervclock").count(), 1, "{out}");
+        apply_hyperv(&mut root, false).unwrap();
+        let out = roundtrip(&root);
+        assert!(!parse_hyperv(&out) && !out.contains("hypervclock"), "{out}");
     }
 
     #[test]

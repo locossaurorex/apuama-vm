@@ -3,7 +3,7 @@
   import { ask, confirmAsk } from './dialog.svelte.js';
   import PassthroughCard from './PassthroughCard.svelte';
   import { untrack } from 'svelte';
-  import { Cpu, MemoryStick, HardDrive, Disc, Network, ListOrdered, ChevronUp, ChevronDown, Plus, Trash2, Expand, Save, RotateCcw, Info, FolderOpen, FolderSync, Monitor } from '@lucide/svelte';
+  import { Cpu, MemoryStick, HardDrive, Disc, Network, ListOrdered, ChevronUp, ChevronDown, Plus, Trash2, Expand, Save, RotateCcw, Info, FolderOpen, FolderSync, Monitor, ShieldCheck } from '@lucide/svelte';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { hwApi, createApi } from './api.js';
   import { toast, friendlyError, fmtMem } from './store.svelte.js';
@@ -69,6 +69,11 @@
   const nextBoot = () => (running ? t('hw.nextBootSuffix') : '');
   const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib }), t('hw.savedRes') + nextBoot());
   const saveVideo = () => run(() => hwApi.setVideo(connId, uuid, video), t('hw.savedVideo') + nextBoot());
+  const addTpm = () => run(() => hwApi.setTpm(connId, uuid, true), t('hw.tpmAdded') + nextBoot());
+  async function removeTpm() {
+    if (await confirmAsk(t('hw.tpmRemoveTitle'), t('hw.tpmRemoveBody'), { danger: true, confirmLabel: t('common.remove') }))
+      run(() => hwApi.setTpm(connId, uuid, false), t('hw.tpmRemoved') + nextBoot());
+  }
   const saveBoot = () => run(() => hwApi.setBootOrder(connId, uuid, boot.filter((b) => b.on).map((b) => b.key), bootMenu), t('hw.savedBoot') + nextBoot());
 
   function move(i, delta) {
@@ -184,6 +189,22 @@
         <button class="btn primary sm" disabled={!videoDirty || busy} onclick={saveVideo}><Save size={14} /> {t('common.save')}</button>
       </footer>
     </section>
+
+    {#if hw.tpm || opts?.tpm}
+      <section class="card">
+        <header><h3><ShieldCheck size={16} /> {t('hw.tpm')}</h3>
+          <span class="chip">{hw.tpm ? t('hw.tpmOn') : t('hw.tpmOff')}</span>
+        </header>
+        <small>{t('hw.tpmHint')}</small>
+        <footer>
+          {#if hw.tpm}
+            <button class="btn ghost sm" disabled={busy} onclick={removeTpm}><Trash2 size={14} /> {t('common.remove')}</button>
+          {:else}
+            <button class="btn primary sm" disabled={busy} onclick={addTpm}><Plus size={14} /> {t('hw.tpmAdd')}</button>
+          {/if}
+        </footer>
+      </section>
+    {/if}
 
     <section class="card">
       <header><h3><ListOrdered size={16} /> {t('hw.bootOrder')}</h3>

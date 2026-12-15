@@ -53,6 +53,7 @@ pub fn run() {
             hardware::get_hardware,
             hardware::set_resources,
             hardware::set_video,
+            hardware::set_tpm,
             hardware::set_boot_order,
             hardware::add_disk,
             hardware::remove_disk,

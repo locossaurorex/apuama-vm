@@ -55,6 +55,7 @@ pub struct Hardware {
     shares: Vec<Share>,
     /// model of the primary <video> device ("" when the VM has none)
     video: String,
+    tpm: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -172,6 +173,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             pending_restart,
             shares: parse_shares(&inactive),
             video: parse_video(&inactive),
+            tpm: parse_tpm(&inactive),
         })
     })
     .await
@@ -225,6 +227,22 @@ fn parse_video(xml: &str) -> String {
                 .and_then(|v| v.children().find(|c| c.has_tag_name("model")).and_then(|m| m.attribute("type").map(String::from)))
         })
         .unwrap_or_default()
+}
+
+fn parse_tpm(xml: &str) -> bool {
+    roxmltree::Document::parse(xml).map(|d| d.descendants().any(|n| n.has_tag_name("tpm"))).unwrap_or(false)
+}
+
+/// Add (a TPM 2.0 emulated by swtpm) or remove the VM's TPM device.
+pub fn apply_tpm(root: &mut Element, enabled: bool) -> CmdResult<()> {
+    let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
+    remove_children(devices, "tpm");
+    if enabled {
+        let mut tpm = elem("tpm", &[("model", "tpm-crb")], None);
+        tpm.children.push(XMLNode::Element(elem("backend", &[("type", "emulator"), ("version", "2.0")], None)));
+        devices.children.push(XMLNode::Element(tpm));
+    }
+    Ok(())
 }
 
 /// Replace the video device's model (dropping vram/ram sizes that belong to the old one).
@@ -338,6 +356,19 @@ pub async fn set_video(state: State<'_, AppState>, conn_id: String, uuid: String
         let d = lookup(&c, &uuid)?;
         let mut root = load_tree(&d)?;
         apply_video(&mut root, &model)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_tpm(state: State<'_, AppState>, conn_id: String, uuid: String, enabled: bool) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_tpm(&mut root, enabled)?;
         save_tree(&c, &root)
     })
     .await
@@ -642,6 +673,19 @@ mod tests {
         assert_eq!(disks.len(), 2);
         assert_eq!(disks[1].boot_order, Some(1));
         assert_eq!(nics[0].mac, "52:54:00:aa:bb:cc");
+    }
+
+    #[test]
+    fn tpm_toggle() {
+        assert!(!parse_tpm(XML));
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_tpm(&mut root, true).unwrap();
+        apply_tpm(&mut root, true).unwrap(); // idempotent: still one device
+        let out = roundtrip(&root);
+        assert_eq!(out.matches("<tpm").count(), 1, "{out}");
+        assert!(parse_tpm(&out) && out.contains("tpm-crb") && out.contains("version=\"2.0\""));
+        apply_tpm(&mut root, false).unwrap();
+        assert!(!parse_tpm(&roundtrip(&root)));
     }
 
     #[test]

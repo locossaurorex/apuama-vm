@@ -23,7 +23,10 @@
   let bootMenu = $state(false);
 
   let cpuMode = $state('host-passthrough');
-  let resDirty = $derived(hw && (vcpus !== hw.vcpus || memMib !== hw.memory_mib || cpuMode !== (hw.cpu_mode ?? 'host-passthrough')));
+  let threads = $state(1);
+  // an odd vCPU count cannot be split in 2 threads per core: falls back to 1
+  let effThreads = $derived(vcpus % threads === 0 ? threads : 1);
+  let resDirty = $derived(hw && (vcpus !== hw.vcpus || memMib !== hw.memory_mib || cpuMode !== (hw.cpu_mode ?? 'host-passthrough') || effThreads !== hw.cpu_threads));
   let bootDirty = $state(false);
   let video = $state('');
   let sound = $state('');
@@ -36,6 +39,7 @@
       vcpus = hw.vcpus;
       memMib = hw.memory_mib;
       cpuMode = hw.cpu_mode ?? 'host-passthrough';
+      threads = hw.cpu_threads;
       bootMenu = hw.boot_menu;
       video = hw.video;
       sound = hw.sound;
@@ -72,7 +76,7 @@
   }
 
   const nextBoot = () => (running ? t('hw.nextBootSuffix') : '');
-  const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib, cpu_mode: cpuMode !== (hw.cpu_mode ?? 'host-passthrough') ? cpuMode : null }), t('hw.savedRes') + nextBoot());
+  const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib, cpu_mode: cpuMode !== (hw.cpu_mode ?? 'host-passthrough') ? cpuMode : null, threads: effThreads !== hw.cpu_threads || (effThreads > 1 && vcpus !== hw.vcpus) ? effThreads : null }), t('hw.savedRes') + nextBoot());
   const saveVideo = () => run(() => hwApi.setVideo(connId, uuid, video), t('hw.savedVideo') + nextBoot());
   const addTpm = () => run(() => hwApi.setTpm(connId, uuid, true), t('hw.tpmAdded') + nextBoot());
   async function removeTpm() {
@@ -185,9 +189,17 @@
         </select>
         <small>{t('hw.cpuModeHint')}</small>
       </div>
+      <div class="res modebox">
+        <div class="rhead"><Cpu size={15} /> {t('hw.threads')}</div>
+        <select bind:value={threads} disabled={busy}>
+          <option value={1}>1</option>
+          <option value={2} disabled={vcpus % 2 !== 0}>2 (SMT)</option>
+        </select>
+        <small>{t('hw.threadsHint')}</small>
+      </div>
       <footer>
         {#if running && resDirty}<span class="warn">{t('hw.nextBoot')}</span>{/if}
-        <button class="btn ghost sm" disabled={!resDirty || busy} onclick={() => { vcpus = hw.vcpus; memMib = hw.memory_mib; cpuMode = hw.cpu_mode ?? 'host-passthrough'; }}><RotateCcw size={14} /> {t('common.undo')}</button>
+        <button class="btn ghost sm" disabled={!resDirty || busy} onclick={() => { vcpus = hw.vcpus; memMib = hw.memory_mib; cpuMode = hw.cpu_mode ?? 'host-passthrough'; threads = hw.cpu_threads; }}><RotateCcw size={14} /> {t('common.undo')}</button>
         <button class="btn primary sm" disabled={!resDirty || busy} onclick={saveRes}><Save size={14} /> {t('common.save')}</button>
       </footer>
     </section>

@@ -26,7 +26,8 @@
 | | Container creation | ❌ |
 | | Choose display protocol (SPICE/VNC) | ✅ |
 | **Hardware** | CPU and memory, CPU mode | ✅ |
-| | CPU topology, pinning, NUMA | ❌ |
+| | CPU topology (threads per core) | ✅ |
+| | CPU pinning, NUMA | ❌ |
 | | CPU/memory hotplug, balloon | ❌ |
 | | Boot order and boot menu | ✅ |
 | | UEFI/BIOS (at creation) | ✅ |

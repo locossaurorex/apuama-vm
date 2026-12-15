@@ -49,6 +49,8 @@ pub struct Hardware {
     firmware: String,
     machine: String,
     cpu_mode: Option<String>,
+    /// threads per core in the CPU topology (1 when none is set)
+    cpu_threads: u32,
     boot_menu: bool,
     disks: Vec<Disk>,
     nics: Vec<Nic>,
@@ -181,6 +183,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             pending_restart,
             shares: parse_shares(&inactive),
             video: parse_video(&inactive),
+            cpu_threads: parse_threads(&inactive),
             tpm: parse_tpm(&inactive),
             sound: parse_sound(&inactive),
         })
@@ -402,6 +405,38 @@ pub fn apply_resources(root: &mut Element, vcpus: u32, memory_mib: u64) {
     }
 }
 
+fn parse_threads(xml: &str) -> u32 {
+    roxmltree::Document::parse(xml)
+        .ok()
+        .and_then(|d| {
+            let t = d.descendants().find(|n| n.has_tag_name("cpu"))?.children().find(|n| n.has_tag_name("topology"))?;
+            t.attribute("threads")?.parse().ok()
+        })
+        .filter(|t| *t > 0)
+        .unwrap_or(1)
+}
+
+/// Threads per core: one socket, `vcpus / threads` cores. 1 with no explicit topology leaves it alone.
+pub fn apply_threads(root: &mut Element, vcpus: u32, threads: u32) -> CmdResult<()> {
+    if threads == 0 || threads > 8 || vcpus % threads != 0 {
+        return Err("the vCPU count must be a multiple of the threads per core".into());
+    }
+    if root.get_child("cpu").and_then(|c| c.get_child("topology")).is_none() && threads == 1 {
+        return Ok(());
+    }
+    let cpu = match root.get_mut_child("cpu") {
+        Some(c) => c,
+        None => {
+            root.children.push(XMLNode::Element(elem("cpu", &[("mode", "host-passthrough"), ("check", "none")], None)));
+            root.get_mut_child("cpu").unwrap()
+        }
+    };
+    remove_children(cpu, "topology");
+    let (cores, th) = ((vcpus / threads).to_string(), threads.to_string());
+    cpu.children.push(XMLNode::Element(elem("topology", &[("sockets", "1"), ("dies", "1"), ("cores", &cores), ("threads", &th)], None)));
+    Ok(())
+}
+
 const CPU_MODES: [&str; 3] = ["host-passthrough", "host-model", "maximum"];
 
 /// Switch the guest CPU mode. A named model and its feature list belong to the old mode
@@ -463,6 +498,9 @@ pub struct Resources {
     /// one of CPU_MODES; None leaves the <cpu> element alone
     #[serde(default)]
     cpu_mode: Option<String>,
+    /// threads per core; None leaves the topology alone
+    #[serde(default)]
+    threads: Option<u32>,
 }
 
 #[tauri::command]
@@ -477,6 +515,9 @@ pub async fn set_resources(state: State<'_, AppState>, conn_id: String, uuid: St
         apply_resources(&mut root, res.vcpus, res.memory_mib);
         if let Some(mode) = res.cpu_mode.as_deref() {
             apply_cpu_mode(&mut root, mode)?;
+        }
+        if let Some(th) = res.threads {
+            apply_threads(&mut root, res.vcpus, th)?;
         }
         save_tree(&c, &root)
     })
@@ -880,6 +921,18 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn cpu_threads() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_threads(&mut root, 4, 1).unwrap();
+        assert_eq!(parse_threads(&roundtrip(&root)), 1);
+        apply_threads(&mut root, 4, 2).unwrap();
+        let out = roundtrip(&root);
+        assert!(out.contains("sockets=\"1\"") && out.contains("cores=\"2\"") && out.contains("threads=\"2\""), "{out}");
+        assert_eq!(parse_threads(&out), 2);
+        assert!(apply_threads(&mut root, 3, 2).is_err());
     }
 
     #[test]

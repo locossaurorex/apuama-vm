@@ -228,6 +228,35 @@ pub async fn create_volume(state: State<'_, AppState>, conn_id: String, pool: St
     .map_err(|x| x.to_string())?
 }
 
+fn clone_xml(name: &str, capacity: u64, src_xml: &str) -> CmdResult<String> {
+    if !valid_name(name) {
+        return Err("invalid name: use letters, digits, '.', '_' or '-'".into());
+    }
+    let doc = roxmltree::Document::parse(src_xml).map_err(|x| x.to_string())?;
+    let fmt = doc
+        .descendants()
+        .find(|n| n.has_tag_name("target"))
+        .and_then(|t| t.children().find(|c| c.has_tag_name("format")))
+        .and_then(|f| f.attribute("type"))
+        .filter(|f| *f == "qcow2" || *f == "raw")
+        .unwrap_or("raw");
+    Ok(format!("<volume><name>{}</name><capacity unit='bytes'>{capacity}</capacity><target><format type='{fmt}'/></target></volume>", esc(name)))
+}
+
+/// Full copy of a volume inside its pool (same format and size).
+#[tauri::command]
+pub async fn clone_volume(state: State<'_, AppState>, conn_id: String, pool: String, name: String, new_name: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let p = StoragePool::lookup_by_name(&c, &pool).map_err(e)?;
+        let src = StorageVol::lookup_by_name(&p, &name).map_err(e)?;
+        let xml = clone_xml(&new_name, src.get_info().map_err(e)?.capacity, &src.get_xml_desc(0).map_err(e)?)?;
+        StorageVol::create_xml_from(&p, &xml, &src, 0).map(|_| ()).map_err(e)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
 #[tauri::command]
 pub async fn delete_volume(state: State<'_, AppState>, conn_id: String, pool: String, name: String) -> CmdResult<()> {
     let c = state.conn(&conn_id)?;
@@ -251,6 +280,15 @@ mod tests {
 
     fn np(kind: &str) -> NewPool {
         NewPool { name: "nas".into(), path: "/mnt/nas".into(), kind: kind.into(), host: "192.168.1.5".into(), export: "/srv/vms".into() }
+    }
+
+    #[test]
+    fn clone_keeps_format_and_size() {
+        let src = "<volume><name>a</name><target><path>/x/a</path><format type='qcow2'/></target></volume>";
+        let x = clone_xml("b", 1 << 30, src).unwrap();
+        assert!(x.contains("<name>b</name>") && x.contains("1073741824") && x.contains("type='qcow2'"), "{x}");
+        assert!(clone_xml("b", 1, "<volume><target><format type='iso'/></target></volume>").unwrap().contains("type='raw'"));
+        assert!(clone_xml("b/../c", 1, src).is_err());
     }
 
     #[test]

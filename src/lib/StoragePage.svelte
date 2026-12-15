@@ -1,10 +1,10 @@
 <script>
   import { untrack } from 'svelte';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
-  import { Database, HardDrive, Plus, Play, Square, RefreshCw, Trash2, FolderOpen, FileBox, Search } from '@lucide/svelte';
+  import { Database, HardDrive, Plus, Play, Square, RefreshCw, Trash2, FolderOpen, FileBox, Search, Copy } from '@lucide/svelte';
   import { storageApi } from './api.js';
   import { app, toast, friendlyError, fmtMem } from './store.svelte.js';
-  import { confirmAsk } from './dialog.svelte.js';
+  import { confirmAsk, ask } from './dialog.svelte.js';
   import { t } from './i18n.svelte.js';
 
   let { connId } = $props();
@@ -62,6 +62,11 @@
   }
   const createPool = () => run(async () => { await storageApi.createPool(connId, newPool); sel = newPool.name; newPool = null; }, t('st.poolCreated', { n: newPool.name }));
   const createVol = () => run(async () => { await storageApi.createVolume(connId, pool.name, newVol); newVol = null; }, t('st.volCreated', { n: newVol.name }));
+  async function cloneVol(v) {
+    const r = await ask({ title: t('st.cloneVolTitle', { n: v.name }), input: { label: t('st.volName'), value: v.name.replace(/(\.[^.]+)?$/, '-copy$1') }, confirmLabel: t('st.cloneVol') });
+    const name = r?.value?.trim();
+    if (name) run(() => storageApi.cloneVolume(connId, pool.name, v.name, name), t('st.volCloned', { n: name }));
+  }
   async function deleteVol(v) {
     if (await confirmAsk(t('st.deleteVolTitle', { n: v.name }), t('st.deleteVolMsg', { p: v.path }), { danger: true, confirmLabel: t('st.delete') }))
       run(() => storageApi.deleteVolume(connId, pool.name, v.name), t('st.volDeleted'));
@@ -148,6 +153,7 @@
                 <b title={v.path}>{v.name}</b>
                 <small>{v.format ?? '?'} · {gib(v.allocation)} / {gib(v.capacity)} · {v.used_by.length ? t('st.usedBy', { v: v.used_by.join(', ') }) : t('st.unused')}</small>
               </div>
+              <button class="btn ghost sm" disabled={busy} title={t('st.cloneVol')} onclick={() => cloneVol(v)}><Copy size={14} /></button>
               <button class="btn ghost sm danger" disabled={busy || v.used_by.length > 0} title={v.used_by.length ? t('st.inUse') : t('st.delete')} onclick={() => deleteVol(v)}><Trash2 size={14} /></button>
             </div>
           {:else}

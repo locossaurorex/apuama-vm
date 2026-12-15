@@ -83,6 +83,7 @@ pub fn run() {
             storage::list_volumes,
             storage::create_volume,
             storage::delete_volume,
+            storage::clone_volume,
             networks::list_networks,
             networks::network_action,
             networks::create_network,

@@ -53,7 +53,8 @@
 | | Volumes: create, delete | ✅ |
 | | NFS pools | 🟡 (XML validated by libvirt; not mounted against a real server) |
 | | LVM, iSCSI, ZFS, disk pools | ❌ |
-| | Upload / download / clone volumes | ❌ |
+| | Clone volumes | ✅ |
+| | Upload / download volumes | ❌ |
 | **Networks** | Virtual networks: list, create, start/stop, autostart, remove | ✅ |
 | | DHCP range and reservations | ✅ |
 | | NAT, isolated, bridge modes | 🟡 (advanced modes unverified) |

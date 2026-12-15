@@ -76,6 +76,7 @@ export const storageApi = {
   volumes: (connId, pool) => invoke('list_volumes', { connId, pool }),
   createVolume: (connId, pool, vol) => invoke('create_volume', { connId, pool, vol }),
   deleteVolume: (connId, pool, name) => invoke('delete_volume', { connId, pool, name }),
+  cloneVolume: (connId, pool, name, newName) => invoke('clone_volume', { connId, pool, name, newName }),
 };
 
 export const netApi = {

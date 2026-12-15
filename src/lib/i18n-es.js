@@ -73,6 +73,7 @@ export default {
   'act.save': 'Guardar estado y detener', 'act.discard': 'Descartar estado guardado', 'act.discardTitle': '¿Descartar el estado guardado de "{name}"?', 'act.discardMsg': 'La memoria guardada en disco se elimina; el próximo inicio arranca la VM desde cero.',
   'hw.cacheDefault': 'Caché: predeterminado', 'hw.cacheHint': 'Modo de caché del host para este disco. none es lo habitual con VirtIO; writeback es el más rápido, pero arriesga datos ante un corte de energía.', 'hw.savedCache': 'Modo de caché del disco guardado.',
   'hw.threads': 'Hilos por núcleo', 'hw.threadsHint': 'Presenta las vCPU como un zócalo con esta cantidad de hilos por núcleo. 2 requiere un número par de vCPU.',
+  'st.cloneVol': 'Clonar volumen', 'st.cloneVolTitle': 'Clonar "{n}"', 'st.volCloned': 'Volumen "{n}" creado.',
   'hw.cpuMem': 'Procesador y memoria', 'hw.vcpus': 'vCPU', 'hw.hostCpus': 'Host: {n} CPU lógicas', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Se aplica en el próximo arranque', 'hw.nextBootSuffix': ' Se aplica en el próximo arranque de la VM.',
   'hw.savedRes': 'CPU/memoria guardadas.', 'hw.bootOrder': 'Orden de arranque', 'hw.bootMenu': 'Menú de arranque', 'hw.savedBoot': 'Orden de arranque guardado.',

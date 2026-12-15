@@ -62,6 +62,7 @@ pub fn run() {
             hardware::set_disk_cache,
             hardware::set_firmware,
             hardware::set_balloon,
+            hardware::set_on_crash,
             hardware::set_hyperv,
             hardware::set_clock,
             hardware::set_vcpu_current,

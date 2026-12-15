@@ -51,7 +51,7 @@
 | | Watchdog, RNG, USB tablet | ✅ |
 | | USB controller model (USB 3 / USB 2 / none) | ✅ |
 | | virtio-scsi controller for SCSI disks | ✅ (added automatically; checked with libvirt, not through the app) |
-| | Crash notifier (pvpanic) | ✅ |
+| | Crash notifier (pvpanic) and what to do on a crash | ✅ |
 | | Smartcard, channels, keyboard/mouse devices | ❌ (smartcard: this QEMU lacks support, so not offered) |
 | | Guest clock (UTC / local time) | ✅ |
 | | Hyper-V enlightenments toggle | ✅ |

@@ -68,6 +68,7 @@ pub struct Hardware {
     tpm: bool,
     /// optional devices present: tablet, rng, watchdog
     usb: String,
+    on_crash: String,
     hyperv: bool,
     /// guest clock: "utc" or "localtime" (Windows expects localtime)
     clock: String,
@@ -203,6 +204,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             cpu_threads: parse_threads(&inactive),
             tpm: parse_tpm(&inactive),
             usb: parse_usb(&inactive),
+            on_crash: parse_on_crash(&inactive),
             hyperv: parse_hyperv(&inactive),
             clock: parse_clock(&inactive),
             vcpu_current: parse_vcpu_current(&inactive),
@@ -341,6 +343,40 @@ pub async fn set_firmware(state: State<'_, AppState>, conn_id: String, uuid: Str
 }
 
 const EXTRAS: [&str; 4] = ["tablet", "rng", "watchdog", "panic"];
+
+const CRASH_ACTIONS: [&str; 5] = ["destroy", "restart", "preserve", "coredump-destroy", "coredump-restart"];
+
+fn parse_on_crash(xml: &str) -> String {
+    roxmltree::Document::parse(xml)
+        .ok()
+        .and_then(|d| d.root_element().children().find(|n| n.has_tag_name("on_crash")).and_then(|n| n.text().map(|t| t.trim().to_string())))
+        .unwrap_or_else(|| "destroy".into())
+}
+
+/// What libvirt does when the guest crashes (reported by pvpanic or the hypervisor).
+pub fn apply_on_crash(root: &mut Element, action: &str) -> CmdResult<()> {
+    if !CRASH_ACTIONS.contains(&action) {
+        return Err("unknown crash action".into());
+    }
+    match root.get_mut_child("on_crash") {
+        Some(el) => set_text(el, action),
+        None => root.children.push(XMLNode::Element(elem("on_crash", &[], Some(action)))),
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_on_crash(state: State<'_, AppState>, conn_id: String, uuid: String, action: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_on_crash(&mut root, &action)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
 
 fn parse_hyperv(xml: &str) -> bool {
     roxmltree::Document::parse(xml)
@@ -1402,6 +1438,18 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn crash_action() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_on_crash(&mut root, "restart").unwrap();
+        apply_on_crash(&mut root, "preserve").unwrap();
+        let out = roundtrip(&root);
+        assert_eq!(parse_on_crash(&out), "preserve");
+        assert_eq!(out.matches("<on_crash").count(), 1, "{out}");
+        assert!(apply_on_crash(&mut root, "x</on_crash>").is_err());
+        assert_eq!(parse_on_crash("<domain/>"), "destroy");
     }
 
     #[test]

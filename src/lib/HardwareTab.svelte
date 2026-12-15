@@ -336,6 +336,13 @@
         <div><b>{t('hw.hyperv')}</b><small>{t('hw.hypervHint')}</small></div>
       </label>
       <div class="res modebox">
+        <div class="rhead"><Cpu size={15} /> {t('hw.onCrash')}</div>
+        <select value={hw.on_crash} disabled={busy} onchange={(e) => run(() => hwApi.setOnCrash(connId, uuid, e.currentTarget.value), t('hw.savedExtra'))}>
+          {#each ['destroy', 'restart', 'preserve', 'coredump-destroy', 'coredump-restart'] as a}<option value={a}>{t('hw.crash.' + a)}</option>{/each}
+        </select>
+        <small>{t('hw.onCrashHint')}</small>
+      </div>
+      <div class="res modebox">
         <div class="rhead"><Cpu size={15} /> {t('hw.clock')}</div>
         <select value={hw.clock} disabled={busy || running} title={running ? t('hw.fwOff') : ''} onchange={(e) => run(() => hwApi.setClock(connId, uuid, e.currentTarget.value), t('hw.clockSaved'))}>
           {#if !['utc', 'localtime'].includes(hw.clock)}<option value={hw.clock}>{hw.clock}</option>{/if}

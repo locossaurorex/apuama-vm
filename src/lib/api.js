@@ -51,6 +51,7 @@ export const hwApi = {
   setVcpuCurrent: (connId, uuid, n) => invoke('set_vcpu_current', { connId, uuid, n }),
   setClock: (connId, uuid, offset) => invoke('set_clock', { connId, uuid, offset }),
   setHyperv: (connId, uuid, on) => invoke('set_hyperv', { connId, uuid, on }),
+  setOnCrash: (connId, uuid, action) => invoke('set_on_crash', { connId, uuid, action }),
   setSound: (connId, uuid, model) => invoke('set_sound', { connId, uuid, model }),
   setTpm: (connId, uuid, enabled) => invoke('set_tpm', { connId, uuid, enabled }),
   setVideo: (connId, uuid, model) => invoke('set_video', { connId, uuid, model }),

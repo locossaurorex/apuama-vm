@@ -330,6 +330,31 @@ pub fn apply_resources(root: &mut Element, vcpus: u32, memory_mib: u64) {
     }
 }
 
+const CPU_MODES: [&str; 3] = ["host-passthrough", "host-model", "maximum"];
+
+/// Switch the guest CPU mode. A named model and its feature list belong to the old mode
+/// and are dropped; an explicit <topology> is kept.
+pub fn apply_cpu_mode(root: &mut Element, mode: &str) -> CmdResult<()> {
+    if !CPU_MODES.contains(&mode) {
+        return Err("invalid CPU mode".into());
+    }
+    let cpu = match root.get_mut_child("cpu") {
+        Some(c) => c,
+        None => {
+            root.children.push(XMLNode::Element(elem("cpu", &[], None)));
+            root.get_mut_child("cpu").unwrap()
+        }
+    };
+    cpu.children.retain(|c| matches!(c, XMLNode::Element(e) if e.name == "topology"));
+    cpu.attributes.clear();
+    cpu.attributes.insert("mode".into(), mode.into());
+    cpu.attributes.insert("check".into(), if mode == "host-model" { "partial" } else { "none" }.into());
+    if mode == "host-passthrough" {
+        cpu.attributes.insert("migratable".into(), "on".into());
+    }
+    Ok(())
+}
+
 /// Boot order as a list of "disk:<target>" / "nic:<mac>" (first boots first).
 pub fn apply_boot_order(root: &mut Element, order: &[String], menu: bool) -> CmdResult<()> {
     if let Some(os) = root.get_mut_child("os") {
@@ -363,6 +388,9 @@ pub fn apply_boot_order(root: &mut Element, order: &[String], menu: bool) -> Cmd
 pub struct Resources {
     vcpus: u32,
     memory_mib: u64,
+    /// one of CPU_MODES; None leaves the <cpu> element alone
+    #[serde(default)]
+    cpu_mode: Option<String>,
 }
 
 #[tauri::command]
@@ -375,6 +403,9 @@ pub async fn set_resources(state: State<'_, AppState>, conn_id: String, uuid: St
         let d = lookup(&c, &uuid)?;
         let mut root = load_tree(&d)?;
         apply_resources(&mut root, res.vcpus, res.memory_mib);
+        if let Some(mode) = res.cpu_mode.as_deref() {
+            apply_cpu_mode(&mut root, mode)?;
+        }
         save_tree(&c, &root)
     })
     .await
@@ -718,6 +749,20 @@ mod tests {
         assert_eq!(disks.len(), 2);
         assert_eq!(disks[1].boot_order, Some(1));
         assert_eq!(nics[0].mac, "52:54:00:aa:bb:cc");
+    }
+
+    #[test]
+    fn cpu_mode() {
+        let with = XML.replace("<devices>", "<cpu mode='custom' match='exact'><model fallback='allow'>Skylake-Client</model><feature policy='require' name='vmx'/><topology sockets='1' dies='1' cores='2' threads='1'/></cpu><devices>");
+        let mut root = Element::parse(with.as_bytes()).unwrap();
+        apply_cpu_mode(&mut root, "host-model").unwrap();
+        let out = roundtrip(&root);
+        assert!(out.contains("mode=\"host-model\"") && out.contains("check=\"partial\""), "{out}");
+        assert!(out.contains("<topology") && !out.contains("Skylake") && !out.contains("vmx") && !out.contains("match"), "{out}");
+        let mut bare = Element::parse(XML.as_bytes()).unwrap();
+        apply_cpu_mode(&mut bare, "host-passthrough").unwrap();
+        assert!(roundtrip(&bare).contains("migratable=\"on\""));
+        assert!(apply_cpu_mode(&mut bare, "bogus").is_err());
     }
 
     #[test]

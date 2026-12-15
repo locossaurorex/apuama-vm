@@ -22,7 +22,8 @@
   let boot = $state([]); // [{key, label, sub, on}]
   let bootMenu = $state(false);
 
-  let resDirty = $derived(hw && (vcpus !== hw.vcpus || memMib !== hw.memory_mib));
+  let cpuMode = $state('host-passthrough');
+  let resDirty = $derived(hw && (vcpus !== hw.vcpus || memMib !== hw.memory_mib || cpuMode !== (hw.cpu_mode ?? 'host-passthrough')));
   let bootDirty = $state(false);
   let video = $state('');
   let sound = $state('');
@@ -34,6 +35,7 @@
       hw = await hwApi.get(connId, uuid);
       vcpus = hw.vcpus;
       memMib = hw.memory_mib;
+      cpuMode = hw.cpu_mode ?? 'host-passthrough';
       bootMenu = hw.boot_menu;
       video = hw.video;
       sound = hw.sound;
@@ -70,7 +72,7 @@
   }
 
   const nextBoot = () => (running ? t('hw.nextBootSuffix') : '');
-  const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib }), t('hw.savedRes') + nextBoot());
+  const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib, cpu_mode: cpuMode !== (hw.cpu_mode ?? 'host-passthrough') ? cpuMode : null }), t('hw.savedRes') + nextBoot());
   const saveVideo = () => run(() => hwApi.setVideo(connId, uuid, video), t('hw.savedVideo') + nextBoot());
   const addTpm = () => run(() => hwApi.setTpm(connId, uuid, true), t('hw.tpmAdded') + nextBoot());
   async function removeTpm() {
@@ -168,9 +170,19 @@
           <small>{t('hw.hostMem', { v: fmtMem(hw.host_memory_mib * 1024) })}</small>
         </div>
       </div>
+      <div class="res modebox">
+        <div class="rhead"><Cpu size={15} /> {t('hw.cpuMode')}</div>
+        <select bind:value={cpuMode} disabled={busy}>
+          {#if !['host-passthrough', 'host-model', 'maximum'].includes(cpuMode)}<option value={cpuMode}>{cpuMode}</option>{/if}
+          <option value="host-passthrough">host-passthrough</option>
+          <option value="host-model">host-model</option>
+          <option value="maximum">maximum</option>
+        </select>
+        <small>{t('hw.cpuModeHint')}</small>
+      </div>
       <footer>
         {#if running && resDirty}<span class="warn">{t('hw.nextBoot')}</span>{/if}
-        <button class="btn ghost sm" disabled={!resDirty || busy} onclick={() => { vcpus = hw.vcpus; memMib = hw.memory_mib; }}><RotateCcw size={14} /> {t('common.undo')}</button>
+        <button class="btn ghost sm" disabled={!resDirty || busy} onclick={() => { vcpus = hw.vcpus; memMib = hw.memory_mib; cpuMode = hw.cpu_mode ?? 'host-passthrough'; }}><RotateCcw size={14} /> {t('common.undo')}</button>
         <button class="btn primary sm" disabled={!resDirty || busy} onclick={saveRes}><Save size={14} /> {t('common.save')}</button>
       </footer>
     </section>
@@ -365,6 +377,7 @@
   .chips { display: flex; gap: 6px; }
   .chip { font-size: 11px; padding: 3px 8px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .modebox { margin-top: 14px; }
   .res { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: var(--surface-2); }
   .rhead { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-2); }
   .rhead b { margin-left: auto; color: var(--text); font-size: 15px; }

@@ -62,6 +62,7 @@ export default {
   'hw.video': 'Adaptador de vídeo', 'hw.videoHint': 'virtio es el más rápido en Linux moderno; qxl sirve a Windows con controladores SPICE; vga funciona en cualquier sistema.', 'hw.savedVideo': 'Adaptador de vídeo guardado.',
   'hw.tpm': 'TPM', 'hw.tpmOn': 'TPM 2.0 presente', 'hw.tpmOff': 'Sin TPM', 'hw.tpmAdd': 'Añadir TPM 2.0', 'hw.tpmHint': 'Un TPM 2.0 emulado (swtpm), exigido por Windows 11 junto con UEFI.', 'hw.tpmAdded': 'TPM añadido.', 'hw.tpmRemoved': 'TPM quitado.', 'hw.tpmRemoveTitle': '¿Quitar el TPM?', 'hw.tpmRemoveBody': 'Las claves guardadas en él (por ejemplo de BitLocker) se pierden y el invitado puede dejar de arrancar.',
   'hw.sound': 'Tarjeta de sonido', 'hw.soundNone': 'Ninguna', 'hw.soundHint': 'El audio del invitado suena por la consola SPICE. ich9 sirve para la mayoría de sistemas; ac97 es para invitados muy antiguos.', 'hw.savedSound': 'Tarjeta de sonido guardada.',
+  'hw.cpuMode': 'Modo de CPU', 'hw.cpuModeHint': 'host-passthrough es el más rápido; host-model mantiene una CPU estable entre actualizaciones del host y sirve para mover la VM a otra máquina.',
   'hw.cpuMem': 'Procesador y memoria', 'hw.vcpus': 'vCPU', 'hw.hostCpus': 'Host: {n} CPU lógicas', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Se aplica en el próximo arranque', 'hw.nextBootSuffix': ' Se aplica en el próximo arranque de la VM.',
   'hw.savedRes': 'CPU/memoria guardadas.', 'hw.bootOrder': 'Orden de arranque', 'hw.bootMenu': 'Menú de arranque', 'hw.savedBoot': 'Orden de arranque guardado.',

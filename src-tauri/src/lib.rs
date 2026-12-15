@@ -60,6 +60,7 @@ pub fn run() {
             hardware::set_disk_discard,
             hardware::set_disk_cache,
             hardware::set_firmware,
+            hardware::set_balloon,
             hardware::set_disk_io,
             hardware::set_extra,
             hardware::set_nic,

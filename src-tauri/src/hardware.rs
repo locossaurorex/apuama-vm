@@ -48,6 +48,8 @@ pub struct Nic {
 pub struct Hardware {
     vcpus: u32,
     memory_mib: u64,
+    /// memory the running guest currently has (balloon); None when the VM is off
+    balloon_mib: Option<u64>,
     firmware: String,
     machine: String,
     cpu_mode: Option<String>,
@@ -175,14 +177,16 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
                 dk.allocation_bytes = Some(bi.allocation);
             }
         }
+        let mut balloon_mib = None;
         let pending_restart = d.is_active().unwrap_or(false) && {
             let live = d.get_xml_desc(0).map_err(e)?;
+            balloon_mib = parse_current_memory(&live);
             let (lv, lm, ..) = parse_hw(&live)?;
             lv != vcpus || lm != memory_mib
         };
         let ni = c.get_node_info().map_err(e)?;
         Ok(Hardware {
-            vcpus, memory_mib, firmware, machine, cpu_mode, boot_menu, disks, nics,
+            vcpus, memory_mib, balloon_mib, firmware, machine, cpu_mode, boot_menu, disks, nics,
             host_cpus: ni.cpus,
             host_memory_mib: ni.memory / 1024,
             pending_restart,
@@ -531,6 +535,43 @@ pub fn apply_resources(root: &mut Element, vcpus: u32, memory_mib: u64) {
             t.attributes.insert("threads".into(), "1".into());
         }
     }
+}
+
+fn parse_current_memory(xml: &str) -> Option<u64> {
+    let doc = roxmltree::Document::parse(xml).ok()?;
+    let n = doc.root_element().children().find(|n| n.has_tag_name("currentMemory"))?;
+    Some(to_mib(&n))
+}
+
+/// Largest/smallest memory a live balloon change may ask for, given the VM's maximum.
+pub fn check_balloon(mib: u64, max_mib: u64) -> CmdResult<()> {
+    if mib < 128 {
+        return Err("invalid values".into());
+    }
+    if mib > max_mib {
+        return Err("the live memory cannot exceed the VM's maximum memory".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_balloon(state: State<'_, AppState>, conn_id: String, uuid: String, mib: u64) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        if !d.is_active().unwrap_or(false) {
+            return Err("start the VM first to change its live memory".into());
+        }
+        let live = d.get_xml_desc(0).map_err(e)?;
+        let doc = roxmltree::Document::parse(&live).map_err(|x| x.to_string())?;
+        let max = doc.root_element().children().find(|n| n.has_tag_name("memory")).map(|n| to_mib(&n)).unwrap_or(0);
+        check_balloon(mib, max)?;
+        // LIVE | CONFIG: the guest changes now and the value is kept for the next boot
+        d.set_memory_flags(mib * 1024, sys::VIR_DOMAIN_AFFECT_LIVE | sys::VIR_DOMAIN_AFFECT_CONFIG).map_err(e)?;
+        Ok(())
+    })
+    .await
+    .map_err(|x| x.to_string())?
 }
 
 fn parse_threads(xml: &str) -> u32 {
@@ -1049,6 +1090,15 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn balloon_limits() {
+        assert!(check_balloon(2048, 4096).is_ok());
+        assert!(check_balloon(4096, 4096).is_ok());
+        assert!(check_balloon(8192, 4096).is_err());
+        assert!(check_balloon(64, 4096).is_err());
+        assert_eq!(parse_current_memory("<domain><memory unit='KiB'>4194304</memory><currentMemory unit='KiB'>2097152</currentMemory></domain>"), Some(2048));
     }
 
     #[test]

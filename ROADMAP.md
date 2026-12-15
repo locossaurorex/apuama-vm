@@ -29,7 +29,8 @@
 | **Hardware** | CPU and memory, CPU mode | ✅ |
 | | CPU topology (threads per core) | ✅ |
 | | CPU pinning, NUMA | ❌ |
-| | CPU/memory hotplug, balloon | ❌ |
+| | Live memory (balloon) | ✅ |
+| | CPU/memory hotplug | ❌ |
 | | Boot order and boot menu | ✅ |
 | | UEFI/BIOS (at creation) | ✅ |
 | | Change firmware after creation (BIOS ↔ UEFI) | ✅ |

@@ -58,6 +58,7 @@
   }
   $effect(() => {
     uuid;
+    running; // the live memory and the pending-restart flag depend on the VM state
     untrack(load);
     createApi.options(connId).then((o) => (opts = o)).catch(() => {});
   });
@@ -79,6 +80,9 @@
   const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib, cpu_mode: cpuMode !== (hw.cpu_mode ?? 'host-passthrough') ? cpuMode : null, threads: effThreads !== hw.cpu_threads || (effThreads > 1 && vcpus !== hw.vcpus) ? effThreads : null }), t('hw.savedRes') + nextBoot());
   const saveVideo = () => run(() => hwApi.setVideo(connId, uuid, video), t('hw.savedVideo') + nextBoot());
   const toggleExtra = (k, on) => run(() => hwApi.setExtra(connId, uuid, k, on), t('hw.savedExtra') + nextBoot());
+  let balloon = $state(0);
+  $effect(() => { if (hw?.balloon_mib != null) balloon = hw.balloon_mib; });
+  const saveBalloon = () => run(() => hwApi.setBalloon(connId, uuid, balloon), t('hw.balloonSaved'));
   async function switchFirmware() {
     const toEfi = hw.firmware !== 'efi';
     if (await confirmAsk(t('hw.fwTitle', { to: toEfi ? 'UEFI' : 'BIOS' }), t('hw.fwMsg'), { danger: true, confirmLabel: t('hw.fwSwitch', { to: toEfi ? 'UEFI' : 'BIOS' }) }))
@@ -253,6 +257,19 @@
         <button class="btn primary sm" disabled={!soundDirty || busy} onclick={saveSound}><Save size={14} /> {t('common.save')}</button>
       </footer>
     </section>
+
+    {#if running && hw.balloon_mib != null}
+      <section class="card">
+        <header><h3><Cpu size={16} /> {t('hw.balloon')}</h3>
+          <span class="chip">{fmtMem(balloon * 1024)} / {fmtMem(hw.memory_mib * 1024)}</span>
+        </header>
+        <input type="range" min={Math.min(256, hw.memory_mib)} max={hw.memory_mib} step="128" bind:value={balloon} disabled={busy} />
+        <small>{t('hw.balloonHint')}</small>
+        <footer>
+          <button class="btn primary sm" disabled={busy || balloon === hw.balloon_mib} onclick={saveBalloon}><Save size={14} /> {t('hw.balloonApply')}</button>
+        </footer>
+      </section>
+    {/if}
 
     <section class="card">
       <header><h3><Cpu size={16} /> {t('hw.firmware')}</h3>

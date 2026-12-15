@@ -54,7 +54,8 @@
 | **Storage** | Directory pools: list, create, start/stop, autostart, remove | ✅ |
 | | Volumes: create, delete | ✅ |
 | | NFS pools | 🟡 (XML validated by libvirt; not mounted against a real server) |
-| | LVM, iSCSI, ZFS, disk pools | ❌ |
+| | LVM (existing volume group) and iSCSI pools | 🟡 (XML validated by libvirt; not run against a real VG/target) |
+| | ZFS, disk, multipath pools | ❌ |
 | | Clone volumes | ✅ |
 | | Upload / download volumes | ✅ (core tested round-trip against libvirt; file dialog not driven in the GUI) |
 | **Networks** | Virtual networks: list, create, start/stop, autostart, remove | ✅ |

@@ -61,6 +61,12 @@
     const d = await openDialog({ directory: true, multiple: false });
     if (d) newPool.path = d;
   }
+  let poolReady = $derived(!!newPool && ({
+    dir: !!newPool.path,
+    nfs: !!newPool.path && !!newPool.host && !!newPool.export,
+    lvm: !!newPool.device,
+    iscsi: !!newPool.host && !!newPool.device,
+  }[newPool.kind] ?? false));
   const createPool = () => run(async () => { await storageApi.createPool(connId, newPool); sel = newPool.name; newPool = null; }, t('st.poolCreated', { n: newPool.name }));
   const createVol = () => run(async () => { await storageApi.createVolume(connId, pool.name, newVol); newVol = null; }, t('st.volCreated', { n: newVol.name }));
   // progress of an upload/download (events come from the backend every ~32 MiB)
@@ -100,7 +106,7 @@
       <h1>{t('st.title')}</h1>
       <p>{t('st.subtitle', { h: host?.hostname ?? connId })}</p>
     </div>
-    <button class="btn primary" disabled={busy || !!newPool} onclick={() => (newPool = { name: '', path: '', kind: 'dir', host: '', export: '' })}><Plus size={16} /> {t('st.newPool')}</button>
+    <button class="btn primary" disabled={busy || !!newPool} onclick={() => (newPool = { name: '', path: '', kind: 'dir', host: '', export: '', device: '' })}><Plus size={16} /> {t('st.newPool')}</button>
   </header>
 
   {#if newPool}
@@ -108,19 +114,28 @@
       <label>{t('st.poolName')}<input bind:value={newPool.name} placeholder="vms" /></label>
       <label>{t('st.poolKind')}<select bind:value={newPool.kind}>
         <option value="dir">{t('st.kindDir')}</option><option value="nfs">{t('st.kindNfs')}</option>
+        <option value="lvm">{t('st.kindLvm')}</option><option value="iscsi">{t('st.kindIscsi')}</option>
       </select></label>
-      {#if newPool.kind === 'nfs'}
-        <label>{t('st.nfsHost')}<input bind:value={newPool.host} placeholder="192.168.1.5" /></label>
-        <label>{t('st.nfsExport')}<input bind:value={newPool.export} placeholder="/srv/vms" /></label>
+      {#if newPool.kind === 'nfs' || newPool.kind === 'iscsi'}
+        <label>{newPool.kind === 'nfs' ? t('st.nfsHost') : t('st.iscsiHost')}<input bind:value={newPool.host} placeholder="192.168.1.5" /></label>
       {/if}
-      <label class="grow">{newPool.kind === 'nfs' ? t('st.nfsMount') : t('st.poolPath')}
-        <div class="row"><input bind:value={newPool.path} placeholder={newPool.kind === 'nfs' ? '/mnt/nas' : '/srv/vms'} />
-          {#if local && newPool.kind !== 'nfs'}<button class="btn" onclick={browsePool}><FolderOpen size={15} /></button>{/if}</div>
-      </label>
-      <small>{newPool.kind === 'nfs' ? t('st.nfsHint') : t('st.poolHint')}</small>
+      {#if newPool.kind === 'nfs'}
+        <label>{t('st.nfsExport')}<input bind:value={newPool.export} placeholder="/srv/vms" /></label>
+      {:else if newPool.kind === 'lvm'}
+        <label>{t('st.vgName')}<input bind:value={newPool.device} placeholder="vg0" /></label>
+      {:else if newPool.kind === 'iscsi'}
+        <label>{t('st.iqn')}<input bind:value={newPool.device} placeholder="iqn.2024-01.com.example:disk1" /></label>
+      {/if}
+      {#if newPool.kind === 'dir' || newPool.kind === 'nfs'}
+        <label class="grow">{newPool.kind === 'nfs' ? t('st.nfsMount') : t('st.poolPath')}
+          <div class="row"><input bind:value={newPool.path} placeholder={newPool.kind === 'nfs' ? '/mnt/nas' : '/srv/vms'} />
+            {#if local && newPool.kind !== 'nfs'}<button class="btn" onclick={browsePool}><FolderOpen size={15} /></button>{/if}</div>
+        </label>
+      {/if}
+      <small>{t({ nfs: 'st.nfsHint', lvm: 'st.lvmHint', iscsi: 'st.iscsiHint' }[newPool.kind] ?? 'st.poolHint')}</small>
       <div class="fbtn">
         <button class="btn ghost sm" onclick={() => (newPool = null)}>{t('common.cancel')}</button>
-        <button class="btn primary sm" disabled={busy || !newPool.name || !newPool.path || (newPool.kind === 'nfs' && (!newPool.host || !newPool.export))} onclick={createPool}>{t('st.create')}</button>
+        <button class="btn primary sm" disabled={busy || !newPool.name || !poolReady} onclick={createPool}>{t('st.create')}</button>
       </div>
     </div>
   {/if}
@@ -185,17 +200,21 @@
             <div class="vform">
               <label>{t('st.volName')}<input bind:value={newVol.name} /></label>
               <label>{t('st.volSize')}<input type="number" min="1" bind:value={newVol.size_gib} /></label>
-              <label>{t('st.volFormat')}<select bind:value={newVol.format}>
-                <option value="qcow2">{t('st.qcow2')}</option><option value="raw">{t('st.raw')}</option>
-              </select></label>
+              {#if pool.kind !== 'logical'}
+                <label>{t('st.volFormat')}<select bind:value={newVol.format}>
+                  <option value="qcow2">{t('st.qcow2')}</option><option value="raw">{t('st.raw')}</option>
+                </select></label>
+              {/if}
               <div class="fbtn">
                 <button class="btn ghost sm" onclick={() => (newVol = null)}>{t('common.cancel')}</button>
                 <button class="btn primary sm" disabled={busy || !newVol.name || !newVol.size_gib} onclick={createVol}>{t('st.create')}</button>
               </div>
             </div>
+          {:else if pool.kind === 'iscsi'}
+            <p class="empty">{t('st.iscsiVols')}</p>
           {:else}
-            <button class="btn sm addvol" disabled={busy} onclick={() => (newVol = { name: 'disk.qcow2', size_gib: 20, format: 'qcow2' })}><Plus size={14} /> {t('st.newVolume')}</button>
-            <button class="btn sm" disabled={busy} onclick={uploadVol}><Upload size={14} /> {t('st.upload')}</button>
+            <button class="btn sm addvol" disabled={busy} onclick={() => (newVol = { name: pool.kind === 'logical' ? 'lv1' : 'disk.qcow2', size_gib: 20, format: 'qcow2' })}><Plus size={14} /> {t('st.newVolume')}</button>
+            {#if pool.kind !== 'logical'}<button class="btn sm" disabled={busy} onclick={uploadVol}><Upload size={14} /> {t('st.upload')}</button>{/if}
             {#if xfer}<span class="xfer">{xfer.name} · {xfer.total ? Math.round((xfer.done / xfer.total) * 100) + '%' : '…'}</span>{/if}
           {/if}
         {/if}

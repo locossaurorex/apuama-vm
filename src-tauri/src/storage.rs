@@ -96,7 +96,7 @@ pub struct NewPool {
     name: String,
     /// directory pool: the folder; NFS pool: where to mount it on the host
     path: String,
-    /// "dir" (default) or "nfs"
+    /// "dir" (default), "nfs", "lvm" or "iscsi"
     #[serde(default)]
     kind: String,
     /// NFS server and exported folder
@@ -104,17 +104,42 @@ pub struct NewPool {
     host: String,
     #[serde(default)]
     export: String,
+    /// lvm: name of an existing volume group; iscsi: the target IQN
+    #[serde(default)]
+    device: String,
 }
 
 fn pool_xml(p: &NewPool) -> CmdResult<String> {
     if !valid_name(&p.name) {
         return Err("invalid name: use letters, digits, '.', '_' or '-'".into());
     }
+    let host_ok = !p.host.is_empty() && p.host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c));
+    if p.kind == "lvm" {
+        if !valid_name(&p.device) {
+            return Err("invalid volume group name".into());
+        }
+        return Ok(format!(
+            "<pool type='logical'><name>{}</name><source><name>{}</name><format type='lvm2'/></source><target><path>/dev/{}</path></target></pool>",
+            esc(&p.name), esc(&p.device), esc(&p.device)
+        ));
+    }
+    if p.kind == "iscsi" {
+        if !host_ok {
+            return Err("invalid iSCSI server name".into());
+        }
+        if p.device.is_empty() || !p.device.chars().all(|c| c.is_ascii_alphanumeric() || ".-:_".contains(c)) {
+            return Err("invalid iSCSI target name".into());
+        }
+        return Ok(format!(
+            "<pool type='iscsi'><name>{}</name><source><host name='{}'/><device path='{}'/></source><target><path>/dev/disk/by-path</path></target></pool>",
+            esc(&p.name), esc(&p.host), esc(&p.device)
+        ));
+    }
     if !p.path.starts_with('/') {
         return Err("the path must be absolute".into());
     }
     if p.kind == "nfs" {
-        if p.host.is_empty() || !p.host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c)) {
+        if !host_ok {
             return Err("invalid NFS server name".into());
         }
         if !p.export.starts_with('/') {
@@ -135,8 +160,11 @@ pub async fn create_pool(state: State<'_, AppState>, conn_id: String, pool: NewP
     tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
         let xml = pool_xml(&pool)?;
         let p = StoragePool::define_xml(&c, &xml, 0).map_err(e)?;
-        // create the directory (or mount point) if missing; a no-op when it exists
-        let _ = p.build(0);
+        // create the directory (or mount point) if missing; a no-op when it exists.
+        // LVM and iSCSI pools use storage that already exists: building would not make sense
+        if matches!(pool.kind.as_str(), "" | "dir" | "nfs") {
+            let _ = p.build(0);
+        }
         p.create(0).map_err(e)?;
         p.set_autostart(true).map_err(e)?;
         Ok(())
@@ -219,11 +247,17 @@ pub async fn create_volume(state: State<'_, AppState>, conn_id: String, pool: St
         }
         let fmt = if vol.format == "raw" { "raw" } else { "qcow2" };
         let p = StoragePool::lookup_by_name(&c, &pool).map_err(e)?;
-        let xml = format!(
-            "<volume><name>{}</name><capacity unit='GiB'>{}</capacity><target><format type='{fmt}'/></target></volume>",
-            esc(&vol.name),
-            vol.size_gib
-        );
+        let kind = roxmltree::Document::parse(&p.get_xml_desc(0).map_err(e)?).ok().and_then(|d| d.root_element().attribute("type").map(String::from)).unwrap_or_default();
+        let xml = match kind.as_str() {
+            "iscsi" => return Err("volumes of an iSCSI pool are its LUNs; they cannot be created here".into()),
+            // logical volumes are raw block devices: no file format
+            "logical" => format!("<volume><name>{}</name><capacity unit='GiB'>{}</capacity></volume>", esc(&vol.name), vol.size_gib),
+            _ => format!(
+                "<volume><name>{}</name><capacity unit='GiB'>{}</capacity><target><format type='{fmt}'/></target></volume>",
+                esc(&vol.name),
+                vol.size_gib
+            ),
+        };
         StorageVol::create_xml(&p, &xml, 0).map(|_| ()).map_err(e)
     })
     .await
@@ -402,7 +436,7 @@ mod tests {
     use super::*;
 
     fn np(kind: &str) -> NewPool {
-        NewPool { name: "nas".into(), path: "/mnt/nas".into(), kind: kind.into(), host: "192.168.1.5".into(), export: "/srv/vms".into() }
+        NewPool { name: "nas".into(), path: "/mnt/nas".into(), kind: kind.into(), host: "192.168.1.5".into(), export: "/srv/vms".into(), device: "vg0".into() }
     }
 
     /// Needs libvirt on qemu:///system and a dir pool named by APUAMA_TEST_POOL.
@@ -448,5 +482,22 @@ mod tests {
         bad = np("nfs");
         bad.export = "srv".into();
         assert!(pool_xml(&bad).is_err());
+    }
+
+    #[test]
+    fn lvm_and_iscsi_xml() {
+        let l = pool_xml(&np("lvm")).unwrap();
+        roxmltree::Document::parse(&l).unwrap();
+        assert!(l.contains("type='logical'") && l.contains("<name>vg0</name>") && l.contains("<path>/dev/vg0</path>"), "{l}");
+        let mut i = np("iscsi");
+        i.device = "iqn.2024-01.com.example:disk1".into();
+        let x = pool_xml(&i).unwrap();
+        roxmltree::Document::parse(&x).unwrap();
+        assert!(x.contains("type='iscsi'") && x.contains("device path='iqn.2024-01.com.example:disk1'") && x.contains("/dev/disk/by-path"), "{x}");
+        i.device = "iqn' evil".into();
+        assert!(pool_xml(&i).is_err());
+        let mut v = np("lvm");
+        v.device = "../etc".into();
+        assert!(pool_xml(&v).is_err());
     }
 }

@@ -65,6 +65,7 @@ export default {
   'hw.cpuMode': 'Modo de CPU', 'hw.cpuModeHint': 'host-passthrough es el más rápido; host-model mantiene una CPU estable entre actualizaciones del host y sirve para mover la VM a otra máquina.',
   'vm.notes': 'Notas', 'vm.notesHint': 'Notas libres sobre esta VM',
   'hw.trimHint': 'Pasa TRIM a la imagen del disco: el espacio liberado en el invitado se devuelve al host', 'hw.trimIde': 'TRIM no está disponible en discos IDE', 'hw.savedTrim': 'Ajuste de TRIM guardado.',
+  'pal.title': 'Búsqueda rápida', 'pal.placeholder': 'Ir a una VM, almacenamiento, red… (Ctrl+K)', 'pal.none': 'No se encontró nada',
   'hw.cpuMem': 'Procesador y memoria', 'hw.vcpus': 'vCPU', 'hw.hostCpus': 'Host: {n} CPU lógicas', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Se aplica en el próximo arranque', 'hw.nextBootSuffix': ' Se aplica en el próximo arranque de la VM.',
   'hw.savedRes': 'CPU/memoria guardadas.', 'hw.bootOrder': 'Orden de arranque', 'hw.bootMenu': 'Menú de arranque', 'hw.savedBoot': 'Orden de arranque guardado.',

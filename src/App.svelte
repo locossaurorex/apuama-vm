@@ -7,6 +7,7 @@
   import VmDetail from './lib/VmDetail.svelte';
   import ConnectDialog from './lib/ConnectDialog.svelte';
   import Dialog from './lib/Dialog.svelte';
+  import CommandPalette from './lib/CommandPalette.svelte';
   import StoragePage from './lib/StoragePage.svelte';
   import NetworksPage from './lib/NetworksPage.svelte';
   import CreateWizard from './lib/CreateWizard.svelte';
@@ -35,6 +36,7 @@
 
 {#if showConnect}<ConnectDialog onclose={() => (showConnect = false)} />{/if}
 <Dialog />
+<CommandPalette />
 {#if app.wizard}<CreateWizard connId={app.wizard} onclose={() => (app.wizard = null)} />{/if}
 
 <div class="toasts">

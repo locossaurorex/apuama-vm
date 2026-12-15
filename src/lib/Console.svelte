@@ -152,9 +152,22 @@
   let usbDevs = $state([]);
   let usbActive = $state([]);
   let usbBusy = $state('');
+  let usbChannels = $state(2);
+  async function usbAddChannels() {
+    usbBusy = 'add';
+    try {
+      const live = await usbApi.addChannels(connId, uuid);
+      toast(t(live ? 'usb.channelsAdded' : 'usb.channelsNextBoot'), 'ok');
+    } catch (err) {
+      toast(friendlyError(String(err)));
+    } finally {
+      usbBusy = '';
+      usbRefresh();
+    }
+  }
   async function usbRefresh() {
     try {
-      [usbDevs, usbActive] = await Promise.all([usbApi.listLocal(), usbApi.active(uuid)]);
+      [usbDevs, usbActive, usbChannels] = await Promise.all([usbApi.listLocal(), usbApi.active(uuid), usbApi.channels(connId, uuid)]);
     } catch (err) {
       toast(friendlyError(String(err)));
       usbOpen = false;
@@ -236,6 +249,10 @@
         {#if usbOpen}
           <div class="usbpop">
             <div class="uh">{t('usb.title')}</div>
+            {#if usbChannels === 0}
+              <p class="ue">{t('usb.noChannels')}</p>
+              <button class="btn sm" disabled={usbBusy === 'add'} onclick={usbAddChannels}>{t('usb.addChannels')}</button>
+            {/if}
             {#each usbDevs as d (d.bus + ':' + d.addr)}
               {@const on = usbActive.some((a) => a.bus === d.bus && a.addr === d.addr)}
               <label class="ud" class:on>

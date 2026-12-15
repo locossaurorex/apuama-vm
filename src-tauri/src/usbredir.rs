@@ -15,7 +15,9 @@ use libloading::Library;
 use serde::Serialize;
 use tauri::State;
 
-use crate::libvirt::{AppState, CmdResult};
+use virt::sys;
+
+use crate::libvirt::{e, lookup, AppState, CmdResult};
 use crate::spice;
 
 #[repr(C)]
@@ -379,4 +381,63 @@ pub fn usb_stop(id: String) {
 #[tauri::command]
 pub fn usb_redirections(uuid: String) -> Vec<Redirection> {
     ACTIVE.lock().unwrap().values().filter(|a| a.info.uuid == uuid).map(|a| a.info.clone()).collect()
+}
+
+const REDIRDEV: &str = "<redirdev bus='usb' type='spicevmc'/>";
+
+fn count_channels(xml: &str) -> usize {
+    roxmltree::Document::parse(xml)
+        .map(|d| {
+            d.descendants()
+                .filter(|n| n.has_tag_name("redirdev") && n.attribute("type") == Some("spicevmc"))
+                .count()
+        })
+        .unwrap_or(0)
+}
+
+/// How many USB redirection channels (spicevmc redirdev) the VM defines.
+#[tauri::command]
+pub async fn usb_channels(state: State<'_, AppState>, conn_id: String, uuid: String) -> CmdResult<usize> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<usize> {
+        let d = lookup(&c, &uuid)?;
+        Ok(count_channels(&d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?))
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+/// Give a VM created elsewhere (or by an older Apuama) its two USB redirection channels.
+/// A running VM gets them live when libvirt allows it; otherwise at the next boot.
+/// Returns true when they are already usable.
+#[tauri::command]
+pub async fn usb_add_channels(state: State<'_, AppState>, conn_id: String, uuid: String) -> CmdResult<bool> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<bool> {
+        let d = lookup(&c, &uuid)?;
+        let missing = 2usize.saturating_sub(count_channels(&d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?));
+        let running = d.is_active().map_err(e)?;
+        let mut live = running;
+        for _ in 0..missing {
+            let both = sys::VIR_DOMAIN_AFFECT_CONFIG | sys::VIR_DOMAIN_AFFECT_LIVE;
+            if running && d.attach_device_flags(REDIRDEV, both).is_ok() {
+                continue;
+            }
+            live = false;
+            d.attach_device_flags(REDIRDEV, sys::VIR_DOMAIN_AFFECT_CONFIG).map_err(e)?;
+        }
+        Ok(live)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[cfg(test)]
+mod channel_tests {
+    #[test]
+    fn counts_only_spicevmc() {
+        let x = "<domain><devices><redirdev bus='usb' type='spicevmc'/><redirdev bus='usb' type='tcp'/><redirdev type='spicevmc'/></devices></domain>";
+        assert_eq!(super::count_channels(x), 2);
+        assert_eq!(super::count_channels("<domain/>"), 0);
+    }
 }

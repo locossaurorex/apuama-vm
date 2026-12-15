@@ -89,4 +89,6 @@ export const usbApi = {
   redirect: (connId, uuid, session, bus, addr) => invoke('usb_redirect', { connId, uuid, session, bus, addr }),
   stop: (id) => invoke('usb_stop', { id }),
   active: (uuid) => invoke('usb_redirections', { uuid }),
+  channels: (connId, uuid) => invoke('usb_channels', { connId, uuid }),
+  addChannels: (connId, uuid) => invoke('usb_add_channels', { connId, uuid }),
 };

@@ -41,6 +41,8 @@ pub fn run() {
             usbredir::usb_redirect,
             usbredir::usb_stop,
             usbredir::usb_redirections,
+            usbredir::usb_channels,
+            usbredir::usb_add_channels,
             create::create_options,
             create::create_vm,
             iso::iso_catalog,

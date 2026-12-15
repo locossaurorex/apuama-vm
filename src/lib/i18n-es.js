@@ -53,7 +53,7 @@ export default {
   'media.image': 'Imagen',
   'con.idle': 'Desconectado', 'con.connecting': 'Conectando…', 'con.connected': 'Conectado', 'con.error': 'Error',
   'con.fit': 'Ajustar resolución', 'con.fitHint': 'Pide al agente SPICE del invitado que se ajuste al tamaño de la ventana', 'con.reconnect': 'Reconectar',
-  'con.sendKeys': 'Enviar teclas', 'usb.title': 'Dispositivos USB de este equipo', 'usb.hint': 'El dispositivo marcado sale de este equipo y se conecta a la VM hasta desmarcarlo o cerrar la consola.', 'con.screenshot': 'Guardar captura de pantalla', 'con.shotSaved': 'Captura guardada en {p}', 'con.mute': 'Silenciar el audio del invitado', 'con.unmute': 'Activar el audio del invitado',
+  'con.sendKeys': 'Enviar teclas', 'usb.title': 'Dispositivos USB de este equipo', 'usb.noChannels': 'Esta VM aún no tiene canales de redirección USB.', 'usb.addChannels': 'Añadir canales USB', 'usb.channelsAdded': 'Canales USB añadidos.', 'usb.channelsNextBoot': 'Canales USB añadidos. Estarán disponibles al reiniciar la VM.', 'usb.hint': 'El dispositivo marcado sale de este equipo y se conecta a la VM hasta desmarcarlo o cerrar la consola.', 'con.screenshot': 'Guardar captura de pantalla', 'con.shotSaved': 'Captura guardada en {p}', 'con.mute': 'Silenciar el audio del invitado', 'con.unmute': 'Activar el audio del invitado',
   'con.off': 'La VM está apagada.', 'con.vncLost': 'Se perdió la conexión VNC', 'con.vncPassword': 'Contraseña VNC',
   'con.password': 'Contraseña', 'con.connect': 'Conectar',
   'xml.hint': 'Configuración persistente (inactiva) del dominio', 'xml.discard': 'Descartar', 'xml.apply': 'Aplicar',

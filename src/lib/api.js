@@ -23,6 +23,7 @@ export const createApi = {
   options: (connId) => invoke('create_options', { connId }),
   create: (connId, spec) => invoke('create_vm', { connId, spec }),
   isoCatalog: () => invoke('iso_catalog'),
+  downloadBootFile: (connId, pool, role, url) => invoke('download_boot_file', { connId, pool, role, url }),
   downloadIsoUrl: (connId, pool, url, sha256) => invoke('download_iso_url', { connId, pool, url, sha256 }),
   downloadIso: (connId, pool, id) => invoke('download_iso', { connId, pool, id }),
 };
@@ -53,6 +54,7 @@ export const hwApi = {
   setHyperv: (connId, uuid, on) => invoke('set_hyperv', { connId, uuid, on }),
   setOnCrash: (connId, uuid, action) => invoke('set_on_crash', { connId, uuid, action }),
   setSmbios: (connId, uuid, smbios) => invoke('set_smbios', { connId, uuid, smbios }),
+  clearDirectKernel: (connId, uuid) => invoke('clear_direct_kernel', { connId, uuid }),
   setSound: (connId, uuid, model) => invoke('set_sound', { connId, uuid, model }),
   setTpm: (connId, uuid, enabled) => invoke('set_tpm', { connId, uuid, enabled }),
   setVideo: (connId, uuid, model) => invoke('set_video', { connId, uuid, model }),

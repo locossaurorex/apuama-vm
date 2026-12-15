@@ -158,6 +158,31 @@ pub struct VmSpec {
     /// no installer media: boot from the network first (needs a network)
     #[serde(default)]
     pxe: bool,
+    /// direct kernel boot (installer tree): files already in a pool on the host
+    #[serde(default)]
+    kernel: Option<KernelBoot>,
+}
+
+#[derive(Deserialize, Clone)]
+pub struct KernelBoot {
+    kernel: String,
+    initrd: Option<String>,
+    cmdline: String,
+}
+
+fn valid_boot_path(p: &str) -> bool {
+    p.starts_with('/') && p.len() < 512 && !p.chars().any(|c| c.is_control())
+}
+
+/// Reject kernel boot settings that would not be a plain absolute path / printable command line.
+pub(crate) fn check_kernel_boot(k: &KernelBoot) -> Result<(), String> {
+    if !valid_boot_path(&k.kernel) || k.initrd.as_deref().is_some_and(|i| !valid_boot_path(i)) {
+        return Err("invalid kernel boot files".into());
+    }
+    if k.cmdline.len() > 1024 || k.cmdline.chars().any(|c| c.is_control()) {
+        return Err("invalid kernel command line".into());
+    }
+    Ok(())
 }
 
 pub(crate) fn valid_name(n: &str) -> bool {
@@ -197,6 +222,15 @@ fn build_xml(s: &VmSpec, emulator: &str, disk_path: &str) -> String {
     } else {
         x += "  <os>\n    <type arch='x86_64' machine='q35'>hvm</type>\n";
     }
+    if let Some(k) = &s.kernel {
+        x += &format!("    <kernel>{}</kernel>\n", esc(&k.kernel));
+        if let Some(i) = &k.initrd {
+            x += &format!("    <initrd>{}</initrd>\n", esc(i));
+        }
+        if !k.cmdline.trim().is_empty() {
+            x += &format!("    <cmdline>{}</cmdline>\n", esc(k.cmdline.trim()));
+        }
+    }
     x += "  </os>\n";
     x += "  <features>\n    <acpi/>\n    <apic/>\n";
     if win {
@@ -213,7 +247,10 @@ fn build_xml(s: &VmSpec, emulator: &str, disk_path: &str) -> String {
         x += "    <timer name='hypervclock' present='yes'/>\n";
     }
     x += "  </clock>\n";
-    x += "  <on_poweroff>destroy</on_poweroff>\n  <on_reboot>restart</on_reboot>\n  <on_crash>destroy</on_crash>\n";
+    // an installer that reboots into its own kernel again would loop: stop instead, so the
+    // user can drop the direct kernel boot and start from the new disk
+    let on_reboot = if s.kernel.is_some() { "destroy" } else { "restart" };
+    x += &format!("  <on_poweroff>destroy</on_poweroff>\n  <on_reboot>{on_reboot}</on_reboot>\n  <on_crash>destroy</on_crash>\n");
     x += "  <pm>\n    <suspend-to-mem enabled='no'/>\n    <suspend-to-disk enabled='no'/>\n  </pm>\n";
     x += "  <devices>\n";
     x += &format!("    <emulator>{}</emulator>\n", esc(emulator));
@@ -271,6 +308,9 @@ pub async fn create_vm(state: State<'_, AppState>, conn_id: String, spec: VmSpec
         if Domain::lookup_by_name(&c, &spec.name).is_ok() {
             return Err(format!("a VM named \"{}\" already exists", spec.name));
         }
+        if let Some(k) = &spec.kernel {
+            check_kernel_boot(k)?;
+        }
         let (emulator, _) = find_emulator(&c).ok_or("no usable x86_64 QEMU was found on this host")?;
 
         // disk: create a qcow2 volume in the chosen pool, or reuse an existing file
@@ -319,8 +359,26 @@ mod tests {
         VmSpec {
             name: "t<est>".into(), family, osinfo: Some("http://ubuntu.com/ubuntu/26.04".into()),
             vcpus: 2, memory_mib: 4096, disk_gib: Some(30), existing_disk: None, pool: "default".into(),
-            iso: Some("/tmp/a b.iso".into()), network: Some("default".into()), efi, tpm, start: false, vnc: false, pxe: false,
+            iso: Some("/tmp/a b.iso".into()), network: Some("default".into()), efi, tpm, start: false, vnc: false, pxe: false, kernel: None,
         }
+    }
+
+    #[test]
+    fn kernel_boot_xml() {
+        let mut s = spec(Family::Linux, false, false);
+        s.iso = None;
+        s.kernel = Some(KernelBoot { kernel: "/pool/vmlinuz".into(), initrd: Some("/pool/initrd.gz".into()), cmdline: "console=ttyS0 url=http://h/x?a=1&b=2".into() });
+        let x = build_xml(&s, "/usr/bin/qemu-system-x86_64", "/d.qcow2");
+        roxmltree::Document::parse(&x).unwrap();
+        assert!(x.contains("<kernel>/pool/vmlinuz</kernel>") && x.contains("<initrd>/pool/initrd.gz</initrd>"), "{x}");
+        assert!(x.contains("a=1&amp;b=2") && x.contains("<on_reboot>destroy</on_reboot>"), "{x}");
+        assert!(!x.contains("cdrom"));
+        assert!(build_xml(&spec(Family::Linux, false, false), "/e", "/d").contains("<on_reboot>restart</on_reboot>"));
+        let k = |p: &str, c: &str| KernelBoot { kernel: p.into(), initrd: None, cmdline: c.into() };
+        assert!(check_kernel_boot(&k("/a/b", "x")).is_ok());
+        assert!(check_kernel_boot(&k("rel", "x")).is_err());
+        assert!(check_kernel_boot(&k("/a\nb", "x")).is_err());
+        assert!(check_kernel_boot(&k("/a", "x\ny")).is_err());
     }
 
     #[test]

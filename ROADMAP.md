@@ -24,7 +24,7 @@
 | | ISO download with SHA-256 check | ✅ (virt-manager lacks it) |
 | | Network boot (PXE) | ✅ |
 | | Download an ISO from any https address (optional SHA-256) | ✅ |
-| | Install from a URL (kernel/initrd, virt-install --location) | ❌ |
+| | Install from a URL (kernel + initrd downloaded from a mirror, direct kernel boot) | ✅ (no tree auto-detection like virt-install --location) |
 | | Container creation | ❌ |
 | | Choose display protocol (SPICE/VNC) | ✅ |
 | **Hardware** | CPU and memory, CPU mode | ✅ |

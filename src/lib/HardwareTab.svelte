@@ -327,6 +327,16 @@
       </section>
     {/if}
 
+    {#if hw.direct_kernel}
+      <section class="card">
+        <header><h3><ListOrdered size={16} /> {t('hw.directKernel')}</h3></header>
+        <small>{t('hw.directKernelHint', { k: hw.direct_kernel })}</small>
+        <footer>
+          <button class="btn primary sm" disabled={busy || running} title={running ? t('hw.fwOff') : ''} onclick={() => run(() => hwApi.clearDirectKernel(connId, uuid), t('hw.savedExtra'))}>{t('hw.clearKernel')}</button>
+        </footer>
+      </section>
+    {/if}
+
     <section class="card">
       <header><h3><Cpu size={16} /> {t('hw.smbios')}</h3></header>
       <div class="form smbios">

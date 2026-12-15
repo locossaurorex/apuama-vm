@@ -68,6 +68,8 @@ pub struct Hardware {
     tpm: bool,
     /// optional devices present: tablet, rng, watchdog
     usb: String,
+    /// kernel path when the VM boots a kernel directly (installer from a mirror)
+    direct_kernel: Option<String>,
     smbios: Smbios,
     on_crash: String,
     hyperv: bool,
@@ -205,6 +207,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             cpu_threads: parse_threads(&inactive),
             tpm: parse_tpm(&inactive),
             usb: parse_usb(&inactive),
+            direct_kernel: parse_direct_kernel(&inactive),
             smbios: parse_smbios(&inactive),
             on_crash: parse_on_crash(&inactive),
             hyperv: parse_hyperv(&inactive),
@@ -415,6 +418,40 @@ pub async fn set_smbios(state: State<'_, AppState>, conn_id: String, uuid: Strin
         let d = lookup(&c, &uuid)?;
         let mut root = load_tree(&d)?;
         apply_smbios(&mut root, &smbios)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+fn parse_direct_kernel(xml: &str) -> Option<String> {
+    let doc = roxmltree::Document::parse(xml).ok()?;
+    let os = doc.root_element().children().find(|n| n.has_tag_name("os"))?;
+    os.children().find(|n| n.has_tag_name("kernel")).and_then(|k| k.text()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
+}
+
+/// Stop booting a kernel directly: the VM starts from its disk again (and reboots normally).
+pub fn apply_clear_kernel(root: &mut Element) -> CmdResult<()> {
+    let os = root.get_mut_child("os").ok_or("XML without <os>")?;
+    for tag in ["kernel", "initrd", "cmdline"] {
+        remove_children(os, tag);
+    }
+    if let Some(r) = root.get_mut_child("on_reboot") {
+        set_text(r, "restart");
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn clear_direct_kernel(state: State<'_, AppState>, conn_id: String, uuid: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        if d.is_active().unwrap_or(false) {
+            return Err("shut the VM down first to change the boot".into());
+        }
+        let mut root = load_tree(&d)?;
+        apply_clear_kernel(&mut root)?;
         save_tree(&c, &root)
     })
     .await
@@ -1515,6 +1552,17 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn direct_kernel_clear() {
+        let xml = "<domain><os><type>hvm</type><kernel>/p/linux</kernel><initrd>/p/i.gz</initrd><cmdline>a=b</cmdline></os><on_reboot>destroy</on_reboot></domain>";
+        assert_eq!(parse_direct_kernel(xml).as_deref(), Some("/p/linux"));
+        let mut root = Element::parse(xml.as_bytes()).unwrap();
+        apply_clear_kernel(&mut root).unwrap();
+        let out = roundtrip(&root);
+        assert_eq!(parse_direct_kernel(&out), None);
+        assert!(!out.contains("initrd") && !out.contains("cmdline") && out.contains("<on_reboot>restart</on_reboot>"), "{out}");
     }
 
     #[test]

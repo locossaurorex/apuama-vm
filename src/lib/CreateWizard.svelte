@@ -28,6 +28,9 @@
   // ISO download
   let catalog = $state([]);
   let isoId = $state('');
+  let kUrl = $state('');
+  let iUrl = $state('');
+  let kCmd = $state('');
   let dlUrl = $state('');
   let dlSum = $state('');
   let dl = $state(null); // { done, total } while downloading
@@ -113,21 +116,29 @@
   }
 
   let canNext = $derived(
-    step === 0 ? source === 'pxe' || path.trim().length > 0 :
+    step === 0 ? source === 'pxe' || (source === 'kernel' ? /^https:\/\//.test(kUrl.trim()) : path.trim().length > 0) :
     step === 1 ? vcpus > 0 && memMib >= 256 && (source === 'disk' || (diskGib > 0 && !!pool)) :
-    /^[A-Za-z0-9._-]{1,64}$/.test(name) && !taken.has(name) && !!opts?.emulator && (source !== 'pxe' || !!network)
+    /^[A-Za-z0-9._-]{1,64}$/.test(name) && !taken.has(name) && !!opts?.emulator && (source !== 'pxe' || !!network) && (source !== 'kernel' || !!pool)
   );
 
   async function create() {
     busy = true;
     try {
+      let kernel = null;
+      if (source === 'kernel') {
+        dl = { done: 0, total: 0 };
+        const kp = await createApi.downloadBootFile(connId, pool, 'kernel', kUrl.trim());
+        const ip = iUrl.trim() ? await createApi.downloadBootFile(connId, pool, 'initrd', iUrl.trim()) : null;
+        dl = null;
+        kernel = { kernel: kp, initrd: ip, cmdline: kCmd };
+      }
       const spec = {
         name, family: profile.family, osinfo: profile.osinfo(match),
         vcpus, memory_mib: memMib,
         disk_gib: source !== 'disk' ? diskGib : null,
         existing_disk: source === 'disk' ? path : null,
         pool, iso: source === 'iso' ? path : null,
-        network: network || null, efi, tpm, start, vnc, pxe: source === 'pxe',
+        network: network || null, efi, tpm, start, vnc, pxe: source === 'pxe', kernel,
       };
       const uuid = await createApi.create(connId, spec);
       await refresh(connId);
@@ -172,12 +183,20 @@
           <button class="choice" class:on={source === 'pxe'} onclick={() => { source = 'pxe'; path = ''; detected = false; }}>
             <Network size={22} /><b>{t('wiz.pxe')}</b><span>{t('wiz.pxeHint')}</span>
           </button>
+          <button class="choice" class:on={source === 'kernel'} onclick={() => { source = 'kernel'; path = ''; detected = false; }}>
+            <Download size={22} /><b>{t('wiz.kernel')}</b><span>{t('wiz.kernelHint')}</span>
+          </button>
           <button class="choice" class:on={source === 'disk'} onclick={() => { source = 'disk'; path = ''; detected = false; }}>
             <HardDrive size={22} /><b>{t('wiz.import')}</b><span>{t('wiz.importHint')}</span>
           </button>
         </div>
 
-        {#if source !== 'pxe'}<label class="field">{source === 'iso' ? t('wiz.isoFile') : t('wiz.diskFile')}
+        {#if source === 'kernel'}
+          <label class="field">{t('wiz.kernelUrl')}<input bind:value={kUrl} placeholder="https://deb.example.org/…/netboot/debian-installer/amd64/linux" /></label>
+          <label class="field">{t('wiz.initrdUrl')}<input bind:value={iUrl} placeholder="https://deb.example.org/…/netboot/debian-installer/amd64/initrd.gz" /></label>
+          <label class="field">{t('wiz.cmdline')}<input bind:value={kCmd} placeholder="console=ttyS0,115200" /></label>
+          <small>{t('wiz.kernelNote', { p: pool })}</small>
+        {:else if source !== 'pxe'}<label class="field">{source === 'iso' ? t('wiz.isoFile') : t('wiz.diskFile')}
           <div class="pathrow">
             <input bind:value={path} oninput={onPath} placeholder={source === 'iso' ? '/path/to/system.iso' : '/path/to/disk.qcow2'} />
             {#if opts?.local}<button class="btn" onclick={browse}><FolderOpen size={15} /> {t('wiz.browse')}</button>{/if}
@@ -329,7 +348,7 @@
   .hostline { margin-top: auto; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .08em; }
   .content { flex: 1; display: flex; flex-direction: column; padding: 26px 30px 0; gap: 16px; overflow: auto; }
   h2 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
-  .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
   .choice { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 16px; border-radius: 14px;
     background: var(--surface-2); border: 1.5px solid transparent; color: var(--text-2); cursor: pointer; font: inherit; }
   .choice b { color: var(--text); font-size: 14px; } .choice span { font-size: 12px; color: var(--text-3); }

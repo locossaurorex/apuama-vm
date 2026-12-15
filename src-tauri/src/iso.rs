@@ -176,6 +176,40 @@ pub async fn download_iso(app: AppHandle, state: State<'_, AppState>, conn_id: S
     .map_err(|x| x.to_string())?
 }
 
+/// File name of an https URL for a kernel or initrd ("https://h/d/linux" -> "linux"): any plain name.
+pub fn boot_file_name(url: &str) -> CmdResult<String> {
+    let rest = url.strip_prefix("https://").ok_or("the address must start with https://")?;
+    if url.chars().any(|c| c.is_whitespace() || c == '\'' || c == '"') || !rest.contains('/') {
+        return Err("invalid download address".into());
+    }
+    let name = rest.split(['?', '#']).next().unwrap_or("").rsplit('/').next().unwrap_or("");
+    if name.is_empty() || name.len() > 100 || !name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
+        return Err("the address must point to a file".into());
+    }
+    Ok(name.to_string())
+}
+
+/// Download a kernel or initrd (role "kernel" | "initrd") into the pool as `apuama-boot-<role>-<file>`,
+/// replacing an earlier copy made by this feature, and return its path on the host.
+#[tauri::command]
+pub async fn download_boot_file(app: AppHandle, state: State<'_, AppState>, conn_id: String, pool: String, role: String, url: String) -> CmdResult<String> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<String> {
+        if role != "kernel" && role != "initrd" {
+            return Err("unknown boot file role".into());
+        }
+        let url = url.trim();
+        let name = format!("apuama-boot-{role}-{}", boot_file_name(url)?);
+        let p = StoragePool::lookup_by_name(&c, &pool).map_err(e)?;
+        if let Ok(old) = StorageVol::lookup_by_name(&p, &name) {
+            old.delete(0).map_err(e)?;
+        }
+        fetch_into_pool(&app, &c, &p, &name, url, &name, None)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
 /// File name of an https URL ("https://h/a/b.iso?x=1" -> "b.iso"); only plain ISO/IMG names.
 pub fn url_file_name(url: &str) -> CmdResult<String> {
     let rest = url.strip_prefix("https://").ok_or("the address must start with https://")?;
@@ -230,6 +264,15 @@ mod tests {
         assert_eq!(pick(&arch, &CATALOG[3]).unwrap().0, "archlinux-2026.12.01-x86_64.iso");
         let kali = format!("{}  kali-linux-2026.3-installer-everything-amd64.iso\n{}  kali-linux-2026.3-installer-amd64.iso\n{}  kali-linux-2026.3-installer-amd64.iso.torrent\n", "1".repeat(64), "2".repeat(64), "3".repeat(64));
         assert_eq!(pick(&kali, &CATALOG[4]).unwrap(), ("kali-linux-2026.3-installer-amd64.iso".into(), "2".repeat(64)));
+    }
+
+    #[test]
+    fn boot_names() {
+        assert_eq!(boot_file_name("https://deb.example.org/dists/stable/netboot/debian-installer/amd64/linux").unwrap(), "linux");
+        assert_eq!(boot_file_name("https://h/a/initrd.gz?x=1").unwrap(), "initrd.gz");
+        for bad in ["http://h/linux", "https://h", "https://h/dir/", "https://h/a b", "https://h/a'b"] {
+            assert!(boot_file_name(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

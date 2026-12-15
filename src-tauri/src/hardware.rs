@@ -67,6 +67,7 @@ pub struct Hardware {
     video: String,
     tpm: bool,
     /// optional devices present: tablet, rng, watchdog
+    usb: String,
     extras: Vec<String>,
     /// model of the sound card ("" when none)
     sound: String,
@@ -194,6 +195,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             video: parse_video(&inactive),
             cpu_threads: parse_threads(&inactive),
             tpm: parse_tpm(&inactive),
+            usb: parse_usb(&inactive),
             extras: parse_extras(&inactive),
             sound: parse_sound(&inactive),
         })
@@ -328,6 +330,54 @@ pub async fn set_firmware(state: State<'_, AppState>, conn_id: String, uuid: Str
 }
 
 const EXTRAS: [&str; 3] = ["tablet", "rng", "watchdog"];
+
+pub const USB_MODELS: [&str; 4] = ["qemu-xhci", "nec-xhci", "ich9-ehci1", "none"];
+
+/// The model of the first USB controller ("none" when there is none).
+fn parse_usb(xml: &str) -> String {
+    roxmltree::Document::parse(xml)
+        .ok()
+        .and_then(|d| {
+            d.descendants()
+                .find(|n| n.has_tag_name("controller") && n.attribute("type") == Some("usb"))
+                .map(|n| n.attribute("model").unwrap_or("piix3-uhci").to_string())
+        })
+        .unwrap_or_else(|| "none".into())
+}
+
+/// Replace every USB controller (and its companions) with a single one of `model`.
+/// Devices pinned to an old USB bus/port lose that address so libvirt re-assigns it.
+pub fn apply_usb(root: &mut Element, model: &str) -> CmdResult<()> {
+    if !USB_MODELS.contains(&model) {
+        return Err("unknown USB controller".into());
+    }
+    let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
+    devices.children.retain(|c| !matches!(c, XMLNode::Element(e) if e.name == "controller" && e.attributes.get("type").map(String::as_str) == Some("usb")));
+    for c in devices.children.iter_mut() {
+        if let XMLNode::Element(d) = c {
+            d.children.retain(|a| !matches!(a, XMLNode::Element(x) if x.name == "address" && x.attributes.get("type").map(String::as_str) == Some("usb")));
+        }
+    }
+    let attrs: Vec<(&str, &str)> = if model == "qemu-xhci" { vec![("type", "usb"), ("model", model), ("ports", "15")] } else { vec![("type", "usb"), ("model", model)] };
+    devices.children.push(XMLNode::Element(elem("controller", &attrs, None)));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_usb_controller(state: State<'_, AppState>, conn_id: String, uuid: String, model: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        if d.is_active().unwrap_or(false) {
+            return Err("shut the VM down first to change the USB controller".into());
+        }
+        let mut root = load_tree(&d)?;
+        apply_usb(&mut root, &model)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
 
 fn parse_extras(xml: &str) -> Vec<String> {
     let Ok(doc) = roxmltree::Document::parse(xml) else { return vec![] };
@@ -1090,6 +1140,19 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn usb_controller_swap() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_usb(&mut root, "nec-xhci").unwrap();
+        let out = roundtrip(&root);
+        assert_eq!(parse_usb(&out), "nec-xhci", "{out}");
+        assert_eq!(out.matches("type=\"usb\"").count() + out.matches("type='usb'").count(), 1, "one controller: {out}");
+        apply_usb(&mut root, "none").unwrap();
+        assert_eq!(parse_usb(&roundtrip(&root)), "none");
+        assert!(apply_usb(&mut root, "x'/>").is_err());
+        assert_eq!(parse_usb("<domain><devices/></domain>"), "none");
     }
 
     #[test]

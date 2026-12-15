@@ -3,7 +3,7 @@
   import { ask, confirmAsk } from './dialog.svelte.js';
   import PassthroughCard from './PassthroughCard.svelte';
   import { untrack } from 'svelte';
-  import { Cpu, MemoryStick, HardDrive, Disc, Network, ListOrdered, ChevronUp, ChevronDown, Plus, Trash2, Expand, Save, RotateCcw, Info, FolderOpen, FolderSync, Monitor, ShieldCheck, Volume2, Pencil } from '@lucide/svelte';
+  import { Cpu, MemoryStick, HardDrive, Disc, Network, ListOrdered, ChevronUp, ChevronDown, Plus, Trash2, Expand, Save, RotateCcw, Info, FolderOpen, FolderSync, Monitor, ShieldCheck, Volume2, Pencil, Usb } from '@lucide/svelte';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { hwApi, createApi } from './api.js';
   import { toast, friendlyError, fmtMem } from './store.svelte.js';
@@ -305,6 +305,17 @@
           <div><b>{t(label)}</b><small>{t(label + 'Hint')}</small></div>
         </label>
       {/each}
+      <div class="res modebox">
+        <div class="rhead"><Usb size={15} /> {t('hw.usbCtl')}</div>
+        <select value={hw.usb} disabled={busy || running} title={running ? t('hw.fwOff') : ''} onchange={(e) => run(() => hwApi.setUsbController(connId, uuid, e.currentTarget.value), t('hw.usbSaved'))}>
+          {#if !['qemu-xhci', 'nec-xhci', 'ich9-ehci1', 'none'].includes(hw.usb)}<option value={hw.usb}>{hw.usb}</option>{/if}
+          <option value="qemu-xhci">USB 3 (qemu-xhci)</option>
+          <option value="nec-xhci">USB 3 (nec-xhci)</option>
+          <option value="ich9-ehci1">USB 2 (ich9-ehci1)</option>
+          <option value="none">{t('hw.usbNone')}</option>
+        </select>
+        <small>{t('hw.usbHint')}</small>
+      </div>
     </section>
 
     <section class="card">

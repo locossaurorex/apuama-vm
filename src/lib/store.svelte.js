@@ -144,6 +144,7 @@ export function friendlyError(msg) {
     [/^provide a disk size or an existing disk/i, 'err.needDisk'],
     [/^shrinking a disk/i, 'err.shrink'],
     [/^shut the VM down/i, 'err.shutDown'],
+    [/^shut the VM down first to change the USB controller/i, 'err.shutDown'],
     [/^the live memory cannot exceed/i, 'err.balloonMax'],
     [/^start the VM first to change its live memory/i, 'err.balloonOff'],
     [/^TRIM needs a virtio/i, 'err.trimIde'],

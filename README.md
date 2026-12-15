@@ -36,10 +36,12 @@ virt-manager is used as a **behavioural reference** (which XML to generate, sens
   - **SPICE** (via [spice-html5](https://gitlab.freedesktop.org/spice/spice-html5)), including displays with `listen type='none'` through `virDomainOpenGraphicsFD`
   - **VNC** (via [noVNC](https://github.com/novnc/noVNC))
   - remote consoles tunnelled through `ssh -W` (or `nc`/`socat` run on the host when it disables SSH forwarding), scale-to-fit, guest resolution follows the window (SPICE agent), Ctrl+Alt+Del, fullscreen, guest audio over SPICE (with a mute toggle)
-- **New VM wizard** — install from ISO (or download one: Ubuntu, Debian, Arch, Kali — checked against the official SHA-256) or import an existing disk; OS detection from the file name; per-OS defaults (VirtIO for Linux; SATA/e1000e/QXL + Hyper-V enlightenments for Windows; TPM 2.0 + Secure Boot for Windows 11); UEFI or BIOS; picks the storage pool with the most free space and warns when space is short
+- **New VM wizard** — install from ISO (or download one: Ubuntu, Debian, Arch, Kali — checked against the official SHA-256) import an existing disk or boot from the network (PXE); OS detection from the file name; per-OS defaults (VirtIO for Linux; SATA/e1000e/QXL + Hyper-V enlightenments for Windows; TPM 2.0 + Secure Boot for Windows 11); UEFI or BIOS; picks the storage pool with the most free space and warns when space is short
+- **Storage and networks** — directory, NFS, LVM, iSCSI and ZFS pools (LVM/iSCSI/ZFS use storage that already exists on the host), volume clone / upload / download; NAT, routed, isolated and host-bridge networks with an optional IPv6 prefix
 - **Quick switcher** — Ctrl+K (⌘K on macOS) jumps to any VM, storage page, network page or "New VM" on any connected host; VM notes on the Overview tab
 - **Hardware editing**
-  - CPU count, memory and CPU mode (host-passthrough, host-model, maximum)
+  - CPU count, threads per core, memory (and live memory/balloon on a running VM) and CPU mode (host-passthrough, host-model, maximum)
+  - firmware switch (BIOS ↔ UEFI), per-disk cache / I/O mode / TRIM, NIC network and model, tablet / RNG / watchdog
   - display adapter (virtio, qxl, vga, bochs), sound card, emulated TPM 2.0
   - boot order (disks, CD-ROM, PXE) and boot menu
   - disks: add (pool + bus), grow, remove (optionally deleting the file)

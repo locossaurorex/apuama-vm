@@ -38,7 +38,7 @@
 | | Per-disk TRIM | ✅ |
 | | Disk cache mode | ✅ |
 | | Disk I/O mode | ✅ |
-| | Network disks (iSCSI/NBD) | ❌ |
+| | Network disks (NBD, iSCSI) | 🟡 (attach tested in the app on a shut-off VM; never connected to a real server) |
 | | NICs: add, remove, plug/unplug cable | ✅ |
 | | Change the network or model of an existing NIC | ✅ |
 | | Removable media | ✅ |

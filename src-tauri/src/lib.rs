@@ -61,6 +61,7 @@ pub fn run() {
             hardware::set_disk_cache,
             hardware::set_firmware,
             hardware::set_balloon,
+            hardware::add_network_disk,
             hardware::set_usb_controller,
             hardware::set_disk_io,
             hardware::set_extra,

@@ -117,6 +117,12 @@
     const pool = opts?.pools.filter((p) => p.active).sort((a, b) => b.available_bytes - a.available_bytes)[0]?.name ?? 'default';
     newDisk = { size_gib: 20, pool, bus: 'virtio' };
   }
+  let netDisk = $state(null); // { protocol, host, port, name, bus }
+  const addNetDisk = () => run(async () => {
+    const tg = await hwApi.addNetworkDisk(connId, uuid, { ...netDisk, port: netDisk.port ? Number(netDisk.port) : null });
+    netDisk = null;
+    return tg;
+  }, t('hw.diskAdded'));
   const addDisk = () => run(async () => { const tg = await hwApi.addDisk(connId, uuid, newDisk); newDisk = null; return tg; }, t('hw.diskAdded'));
   async function resize(d) {
     const cur = Math.ceil(d.capacity_bytes / 2 ** 30);
@@ -342,7 +348,10 @@
 
     <section class="card">
       <header><h3><HardDrive size={16} /> {t('hw.disks')}</h3>
-        <button class="btn sm" disabled={busy || !!newDisk} onclick={startAddDisk}><Plus size={14} /> {t('hw.addDisk')}</button>
+        <span class="hbtns">
+          <button class="btn sm" disabled={busy || !!newDisk || !!netDisk} onclick={() => (netDisk = { protocol: 'nbd', host: '', port: '', name: '', bus: 'virtio' })}><Network size={14} /> {t('hw.netDisk')}</button>
+          <button class="btn sm" disabled={busy || !!newDisk || !!netDisk} onclick={startAddDisk}><Plus size={14} /> {t('hw.addDisk')}</button>
+        </span>
       </header>
       {#each hw.disks.filter((d) => d.device === 'disk') as d (d.target)}
         <div class="row">
@@ -367,6 +376,22 @@
           <button class="btn ghost sm danger" disabled={busy} onclick={() => removeDisk(d)} title={t('common.remove')}><Trash2 size={14} /></button>
         </div>
       {/each}
+      {#if netDisk}
+        <div class="form">
+          <label>{t('hw.netProto')}<select bind:value={netDisk.protocol}><option value="nbd">NBD</option><option value="iscsi">iSCSI</option></select></label>
+          <label>{t('hw.netHost')}<input bind:value={netDisk.host} placeholder="nas.lan" /></label>
+          <label>{t('hw.netPort')}<input type="number" min="1" max="65535" bind:value={netDisk.port} placeholder={netDisk.protocol === 'nbd' ? '10809' : '3260'} /></label>
+          <label>{netDisk.protocol === 'nbd' ? t('hw.netExport') : t('hw.netLun')}<input bind:value={netDisk.name} placeholder={netDisk.protocol === 'nbd' ? 'export' : 'iqn.2024-01.com.example:disk/1'} /></label>
+          <label>{t('hw.bus')}<select bind:value={netDisk.bus}>
+            <option value="virtio">{t('hw.busVirtio')}</option><option value="sata">{t('hw.busSata')}</option><option value="scsi">{t('hw.busScsi')}</option>
+          </select></label>
+          <small>{t('hw.netHint')}</small>
+          <div class="fbtn">
+            <button class="btn ghost sm" onclick={() => (netDisk = null)}>{t('common.cancel')}</button>
+            <button class="btn primary sm" disabled={busy || !netDisk.host || (netDisk.protocol === 'iscsi' && !netDisk.name)} onclick={addNetDisk}>{t('hw.attach')}</button>
+          </div>
+        </div>
+      {/if}
       {#if newDisk}
         <div class="form">
           <label>{t('hw.size')}<input type="number" min="1" bind:value={newDisk.size_gib} /></label>
@@ -524,4 +549,5 @@
   .tg input:checked + .sw { background: var(--ok); }
   .tg input:checked + .sw::before { transform: translateX(14px); }
   .empty { color: var(--text-3); font-size: 13px; margin: 0; }
+  .hbtns { display: flex; gap: 8px; }
 </style>

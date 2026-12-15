@@ -86,6 +86,7 @@ export default {
   'net.ipv6': 'Prefijo IPv6 (opcional)', 'err.ipv6': 'Prefijo IPv6 no válido: usa algo como fd00:150::/64 (entre /48 y /64).',
   'st.kindZfs': 'Pool ZFS', 'st.zpool': 'Nombre del pool ZFS', 'st.zfsHint': 'Usa un zpool que ya existe en el host; los volúmenes pasan a ser zvols (requiere las herramientas zfs en el host).', 'err.zpool': 'Nombre de pool ZFS no válido.',
   'hw.usbCtl': 'Controlador USB', 'hw.usbHint': 'USB 3 (qemu-xhci) sirve para la mayoría de invitados; elige USB 2 para sistemas muy antiguos, o ninguno para quitar el USB. Los dispositivos del controlador anterior se reconectan solos.', 'hw.usbNone': 'Ninguno (sin USB)', 'hw.usbSaved': 'Controlador USB cambiado.',
+  'hw.netDisk': 'Disco de red', 'hw.netProto': 'Protocolo', 'hw.netHost': 'Servidor', 'hw.netPort': 'Puerto (opcional)', 'hw.netExport': 'Nombre de la exportación (opcional)', 'hw.netLun': 'Destino y LUN (iqn…/lun)', 'hw.netHint': 'El disco se usa tal cual (raw); el servidor debe ser accesible desde el host donde corre la VM.', 'hw.attach': 'Adjuntar', 'err.netDisk': 'Datos del disco de red no válidos: revisa el servidor y el nombre.',
   'hw.cpuMem': 'Procesador y memoria', 'hw.vcpus': 'vCPU', 'hw.hostCpus': 'Host: {n} CPU lógicas', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Se aplica en el próximo arranque', 'hw.nextBootSuffix': ' Se aplica en el próximo arranque de la VM.',
   'hw.savedRes': 'CPU/memoria guardadas.', 'hw.bootOrder': 'Orden de arranque', 'hw.bootMenu': 'Menú de arranque', 'hw.savedBoot': 'Orden de arranque guardado.',

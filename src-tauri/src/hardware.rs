@@ -139,7 +139,7 @@ fn parse_hw(xml: &str) -> CmdResult<(u32, u64, String, String, Option<String>, b
                 target: t.attribute("dev")?.into(),
                 bus: t.attribute("bus").unwrap_or("").into(),
                 device: d.attribute("device").unwrap_or("disk").into(),
-                source: child(&d, "source").and_then(|s| s.attribute("file").or(s.attribute("dev")).or(s.attribute("volume"))).map(String::from),
+                source: child(&d, "source").and_then(|s| s.attribute("file").or(s.attribute("dev")).or(s.attribute("volume")).map(String::from).or_else(|| net_source(&s))),
                 format: child(&d, "driver").and_then(|s| s.attribute("type")).map(String::from),
                 cache: child(&d, "driver").and_then(|s| s.attribute("cache")).unwrap_or("").into(),
                 io: child(&d, "driver").and_then(|s| s.attribute("io")).unwrap_or("").into(),
@@ -587,6 +587,15 @@ pub fn apply_resources(root: &mut Element, vcpus: u32, memory_mib: u64) {
     }
 }
 
+/// "nbd://host:port/name" for a network disk source (display only).
+fn net_source(s: &roxmltree::Node) -> Option<String> {
+    let proto = s.attribute("protocol")?;
+    let host = child(s, "host")?;
+    let port = host.attribute("port").map(|p| format!(":{p}")).unwrap_or_default();
+    let name = s.attribute("name").map(|n| format!("/{n}")).unwrap_or_default();
+    Some(format!("{proto}://{}{port}{name}", host.attribute("name").unwrap_or("?")))
+}
+
 fn parse_current_memory(xml: &str) -> Option<u64> {
     let doc = roxmltree::Document::parse(xml).ok()?;
     let n = doc.root_element().children().find(|n| n.has_tag_name("currentMemory"))?;
@@ -948,6 +957,53 @@ pub struct NewDisk {
     bus: String, // virtio | sata | scsi
 }
 
+#[derive(Deserialize)]
+pub struct NetDisk {
+    protocol: String, // nbd | iscsi
+    host: String,
+    port: Option<u16>,
+    /// nbd: export name (may be empty); iscsi: "iqn.…/lun"
+    name: String,
+    bus: String,
+}
+
+/// Libvirt XML for a disk served over the network (NBD export or iSCSI LUN).
+pub fn net_disk_xml(d: &NetDisk, target: &str) -> CmdResult<String> {
+    if !matches!(d.protocol.as_str(), "nbd" | "iscsi") {
+        return Err("unknown network disk protocol".into());
+    }
+    if !matches!(d.bus.as_str(), "virtio" | "sata" | "scsi") {
+        return Err("unknown disk bus".into());
+    }
+    if d.host.is_empty() || !d.host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c)) {
+        return Err("invalid network disk server".into());
+    }
+    let ok_name = |n: &str| n.chars().all(|c| c.is_ascii_alphanumeric() || "._-:/".contains(c));
+    if !ok_name(&d.name) || (d.protocol == "iscsi" && d.name.is_empty()) {
+        return Err("invalid network disk name".into());
+    }
+    let port = d.port.map(|p| format!(" port='{p}'")).unwrap_or_default();
+    let name = if d.name.is_empty() { String::new() } else { format!(" name='{}'", esc(&d.name)) };
+    Ok(format!(
+        "<disk type='network' device='disk'><driver name='qemu' type='raw'/><source protocol='{}'{name}><host name='{}'{port}/></source><target dev='{target}' bus='{}'/></disk>",
+        d.protocol, esc(&d.host), d.bus
+    ))
+}
+
+#[tauri::command]
+pub async fn add_network_disk(state: State<'_, AppState>, conn_id: String, uuid: String, disk: NetDisk) -> CmdResult<String> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<String> {
+        let d = lookup(&c, &uuid)?;
+        let prefix = if disk.bus == "virtio" { "vd" } else { "sd" };
+        let target = next_target(&d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e)?, prefix)?;
+        d.attach_device_flags(&net_disk_xml(&disk, &target)?, affect(&d)).map_err(e)?;
+        Ok(target)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
 #[tauri::command]
 pub async fn add_disk(state: State<'_, AppState>, conn_id: String, uuid: String, disk: NewDisk) -> CmdResult<String> {
     let c = state.conn(&conn_id)?;
@@ -1140,6 +1196,23 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn network_disk() {
+        let mk = |p: &str, h: &str, n: &str| NetDisk { protocol: p.into(), host: h.into(), port: Some(10809), name: n.into(), bus: "virtio".into() };
+        let x = net_disk_xml(&mk("nbd", "nas.lan", "vm1"), "vdb").unwrap();
+        roxmltree::Document::parse(&x).unwrap();
+        assert!(x.contains("protocol='nbd' name='vm1'") && x.contains("host name='nas.lan' port='10809'") && x.contains("dev='vdb'"), "{x}");
+        let mut full = String::from("<domain><devices>");
+        full += &x;
+        full += "</devices></domain>";
+        assert_eq!(parse_hw(&full).unwrap().6[0].source.as_deref(), Some("nbd://nas.lan:10809/vm1"));
+        assert!(net_disk_xml(&mk("iscsi", "10.0.0.5", "iqn.2024-01.com.example:d/1"), "sdb").is_ok());
+        assert!(net_disk_xml(&mk("iscsi", "10.0.0.5", ""), "sdb").is_err());
+        assert!(net_disk_xml(&mk("nbd", "h' evil", "x"), "vdb").is_err());
+        assert!(net_disk_xml(&mk("ftp", "h", "x"), "vdb").is_err());
+        assert!(net_disk_xml(&mk("nbd", "h", "a'b"), "vdb").is_err());
     }
 
     #[test]

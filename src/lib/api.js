@@ -50,6 +50,7 @@ export const hwApi = {
   setTpm: (connId, uuid, enabled) => invoke('set_tpm', { connId, uuid, enabled }),
   setVideo: (connId, uuid, model) => invoke('set_video', { connId, uuid, model }),
   setBootOrder: (connId, uuid, order, menu) => invoke('set_boot_order', { connId, uuid, order, menu }),
+  addNetworkDisk: (connId, uuid, disk) => invoke('add_network_disk', { connId, uuid, disk }),
   addDisk: (connId, uuid, disk) => invoke('add_disk', { connId, uuid, disk }),
   removeDisk: (connId, uuid, target, deleteFile) => invoke('remove_disk', { connId, uuid, target, deleteFile }),
   resizeDisk: (connId, uuid, target, sizeGib) => invoke('resize_disk', { connId, uuid, target, sizeGib }),

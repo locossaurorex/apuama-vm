@@ -152,6 +152,7 @@ export function friendlyError(msg) {
     [/^invalid iSCSI (server|target) name/i, 'err.iscsi'],
     [/^volumes of an iSCSI pool are its LUNs/i, 'err.iscsiVols'],
     [/^invalid host bridge name/i, 'err.hostBridge'],
+    [/^(invalid IPv6|IPv6 prefix)/i, 'err.ipv6'],
     [/io='native' needs either no disk cache or directsync/i, 'err.ioNative'],
     [/^the file is empty/i, 'err.emptyFile'],
     [/^a volume named "([^"]+)" already exists in this pool/i, 'err.volExists'],

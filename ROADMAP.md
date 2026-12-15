@@ -62,7 +62,7 @@
 | **Networks** | Virtual networks: list, create, start/stop, autostart, remove | ✅ |
 | | DHCP range and reservations | ✅ |
 | | NAT, routed, isolated and host-bridge networks (create) | ✅ |
-| | IPv6 and routed networks | ❌ |
+| | IPv6 prefix on NAT/routed/isolated networks | ✅ (static prefix; no DHCPv6 range) |
 | **VM management** | Clone | ✅ |
 | | Move to another host | 🟡 (shut-off only; no live migration) |
 | | Rename (VM off) | ✅ |

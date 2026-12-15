@@ -233,6 +233,22 @@ pub struct NewNet {
     /// existing host bridge, for mode "bridge"
     #[serde(default)]
     bridge: String,
+    /// optional IPv6 prefix, e.g. "fd00:150::/64" (not used by bridge)
+    #[serde(default)]
+    ipv6: String,
+}
+
+/// "fd00:150::/64" -> (gateway ::1, prefix)
+fn plan_ipv6(subnet: &str) -> CmdResult<(String, u32)> {
+    let (addr, pfx) = subnet.trim().split_once('/').ok_or("IPv6 prefix must look like fd00:150::/64")?;
+    let prefix: u32 = pfx.parse().map_err(|_| "invalid IPv6 prefix")?;
+    if !(48..=64).contains(&prefix) {
+        return Err("IPv6 prefix must be between /48 and /64".into());
+    }
+    let ip: std::net::Ipv6Addr = addr.parse().map_err(|_| "invalid IPv6 address")?;
+    let mask = u128::MAX << (128 - prefix);
+    let gw = std::net::Ipv6Addr::from((u128::from(ip) & mask) | 1);
+    Ok((gw.to_string(), prefix))
 }
 
 /// "192.168.150.0/24" -> (gateway .1, prefix, dhcp .2 .. last-1)
@@ -274,7 +290,12 @@ fn network_xml(net: &NewNet) -> CmdResult<String> {
     if net.dhcp {
         x += &format!("<dhcp><range start='{start}' end='{end}'/></dhcp>");
     }
-    x += "</ip></network>";
+    x += "</ip>";
+    if !net.ipv6.trim().is_empty() {
+        let (gw6, p6) = plan_ipv6(&net.ipv6)?;
+        x += &format!("<ip family='ipv6' address='{gw6}' prefix='{p6}'/>");
+    }
+    x += "</network>";
     Ok(x)
 }
 
@@ -297,7 +318,7 @@ mod tests {
     use super::{network_xml, plan_subnet, NewNet};
 
     fn nn(mode: &str) -> NewNet {
-        NewNet { name: "lab".into(), mode: mode.into(), subnet: "192.168.150.0/24".into(), dhcp: true, bridge: "br0".into() }
+        NewNet { name: "lab".into(), mode: mode.into(), subnet: "192.168.150.0/24".into(), dhcp: true, bridge: "br0".into(), ipv6: String::new() }
     }
 
     #[test]
@@ -313,6 +334,20 @@ mod tests {
         assert!(network_xml(&bad).is_err());
         roxmltree::Document::parse(&br).unwrap();
     }
+    #[test]
+    fn ipv6_prefix() {
+        let mut n = nn("nat");
+        n.ipv6 = "fd00:150:0:1::/64".into();
+        let x = network_xml(&n).unwrap();
+        roxmltree::Document::parse(&x).unwrap();
+        assert!(x.contains("family='ipv6' address='fd00:150:0:1::1' prefix='64'"), "{x}");
+        assert!(!network_xml(&nn("nat")).unwrap().contains("ipv6"));
+        for bad in ["fd00::/32", "fd00::", "zz::/64", "fd00::/x"] {
+            n.ipv6 = bad.into();
+            assert!(network_xml(&n).is_err(), "{bad}");
+        }
+    }
+
     #[test]
     fn mac_and_ip() {
         assert!(super::valid_mac("52:54:00:aa:BB:0c"));

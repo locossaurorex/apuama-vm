@@ -59,7 +59,7 @@
   function startForm() {
     let i = 1, name = 'net1';
     while (nets.some((n) => n.name === name)) name = `net${++i}`;
-    form = { name, mode: 'nat', subnet: suggestSubnet(), dhcp: true, bridge: '' };
+    form = { name, mode: 'nat', subnet: suggestSubnet(), dhcp: true, bridge: '', ipv6: '' };
   }
   const create = () => run(async () => { await netApi.create(connId, form); form = null; }, t('net.created', { n: form.name }));
 
@@ -92,6 +92,7 @@
         <label>{t('net.hostBridge')}<input bind:value={form.bridge} placeholder="br0" /></label>
       {:else}
         <label>{t('net.subnet')}<input bind:value={form.subnet} placeholder={t('net.subnetHint')} /></label>
+        <label>{t('net.ipv6')}<input bind:value={form.ipv6} placeholder="fd00:150::/64" /></label>
         <label class="chk"><input type="checkbox" bind:checked={form.dhcp} /> {t('net.enableDhcp')}</label>
       {/if}
       <small>{t({ nat: 'net.natHint', route: 'net.routeHint', bridge: 'net.bridgeHint' }[form.mode] ?? 'net.isoHint')}</small>

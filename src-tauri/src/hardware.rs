@@ -68,6 +68,8 @@ pub struct Hardware {
     tpm: bool,
     /// optional devices present: tablet, rng, watchdog
     usb: String,
+    /// host CPUs the vCPUs may run on, e.g. "0-3,8"; empty = any
+    cpuset: String,
     extras: Vec<String>,
     /// model of the sound card ("" when none)
     sound: String,
@@ -196,6 +198,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             cpu_threads: parse_threads(&inactive),
             tpm: parse_tpm(&inactive),
             usb: parse_usb(&inactive),
+            cpuset: parse_cpuset(&inactive),
             extras: parse_extras(&inactive),
             sound: parse_sound(&inactive),
         })
@@ -330,6 +333,50 @@ pub async fn set_firmware(state: State<'_, AppState>, conn_id: String, uuid: Str
 }
 
 const EXTRAS: [&str; 3] = ["tablet", "rng", "watchdog"];
+
+fn parse_cpuset(xml: &str) -> String {
+    roxmltree::Document::parse(xml)
+        .ok()
+        .and_then(|d| d.root_element().children().find(|n| n.has_tag_name("vcpu")).and_then(|v| v.attribute("cpuset").map(String::from)))
+        .unwrap_or_default()
+}
+
+/// Pin all vCPUs to a set of host CPUs ("0-3,8"); an empty set removes the pinning.
+pub fn apply_cpuset(root: &mut Element, set: &str, host_cpus: u32) -> CmdResult<()> {
+    let set = set.trim();
+    if !set.is_empty() {
+        for part in set.split(',') {
+            let (a, b) = part.split_once('-').unwrap_or((part, part));
+            let (a, b): (u32, u32) = match (a.parse(), b.parse()) {
+                (Ok(a), Ok(b)) => (a, b),
+                _ => return Err("invalid CPU set".into()),
+            };
+            if a > b || b >= host_cpus {
+                return Err("invalid CPU set".into());
+            }
+        }
+    }
+    let v = root.get_mut_child("vcpu").ok_or("XML without <vcpu>")?;
+    if set.is_empty() {
+        v.attributes.remove("cpuset");
+    } else {
+        v.attributes.insert("cpuset".into(), set.into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_cpuset(state: State<'_, AppState>, conn_id: String, uuid: String, set: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_cpuset(&mut root, &set, c.get_node_info().map_err(e)?.cpus)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
 
 pub const USB_MODELS: [&str; 4] = ["qemu-xhci", "nec-xhci", "ich9-ehci1", "none"];
 
@@ -1196,6 +1243,18 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn cpu_pinning() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_cpuset(&mut root, "0-3,8", 16).unwrap();
+        assert_eq!(parse_cpuset(&roundtrip(&root)), "0-3,8");
+        for bad in ["4-2", "16", "a", "1,,2", "0-16"] {
+            assert!(apply_cpuset(&mut root, bad, 16).is_err(), "{bad}");
+        }
+        apply_cpuset(&mut root, " ", 16).unwrap();
+        assert_eq!(parse_cpuset(&roundtrip(&root)), "");
     }
 
     #[test]

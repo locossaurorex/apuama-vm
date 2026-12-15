@@ -46,6 +46,7 @@ export const hwApi = {
   setFirmware: (connId, uuid, efi) => invoke('set_firmware', { connId, uuid, efi }),
   setBalloon: (connId, uuid, mib) => invoke('set_balloon', { connId, uuid, mib }),
   setUsbController: (connId, uuid, model) => invoke('set_usb_controller', { connId, uuid, model }),
+  setCpuset: (connId, uuid, set) => invoke('set_cpuset', { connId, uuid, set }),
   setSound: (connId, uuid, model) => invoke('set_sound', { connId, uuid, model }),
   setTpm: (connId, uuid, enabled) => invoke('set_tpm', { connId, uuid, enabled }),
   setVideo: (connId, uuid, model) => invoke('set_video', { connId, uuid, model }),

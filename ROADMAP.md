@@ -28,7 +28,8 @@
 | | Choose display protocol (SPICE/VNC) | ✅ |
 | **Hardware** | CPU and memory, CPU mode | ✅ |
 | | CPU topology (threads per core) | ✅ |
-| | CPU pinning, NUMA | ❌ |
+| | CPU pinning (all vCPUs to a host CPU set) | ✅ |
+| | Per-vCPU pinning, NUMA | ❌ |
 | | Live memory (balloon) | ✅ |
 | | CPU/memory hotplug | ❌ |
 | | Boot order and boot menu | ✅ |

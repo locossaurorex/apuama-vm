@@ -80,6 +80,9 @@
   const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib, cpu_mode: cpuMode !== (hw.cpu_mode ?? 'host-passthrough') ? cpuMode : null, threads: effThreads !== hw.cpu_threads || (effThreads > 1 && vcpus !== hw.vcpus) ? effThreads : null }), t('hw.savedRes') + nextBoot());
   const saveVideo = () => run(() => hwApi.setVideo(connId, uuid, video), t('hw.savedVideo') + nextBoot());
   const toggleExtra = (k, on) => run(() => hwApi.setExtra(connId, uuid, k, on), t('hw.savedExtra') + nextBoot());
+  let cpuset = $state('');
+  $effect(() => { if (hw) cpuset = hw.cpuset; });
+  const saveCpuset = () => run(() => hwApi.setCpuset(connId, uuid, cpuset), t('hw.savedRes') + nextBoot());
   let balloon = $state(0);
   $effect(() => { if (hw?.balloon_mib != null) balloon = hw.balloon_mib; });
   const saveBalloon = () => run(() => hwApi.setBalloon(connId, uuid, balloon), t('hw.balloonSaved'));
@@ -218,6 +221,12 @@
           <option value={2} disabled={vcpus % 2 !== 0}>2 (SMT)</option>
         </select>
         <small>{t('hw.threadsHint')}</small>
+      </div>
+      <div class="res modebox">
+        <div class="rhead"><Cpu size={15} /> {t('hw.pin')}</div>
+        <div class="row"><input bind:value={cpuset} placeholder="0-3,8" disabled={busy} />
+          <button class="btn sm" disabled={busy || cpuset.trim() === hw.cpuset} onclick={saveCpuset}><Save size={14} /> {t('common.save')}</button></div>
+        <small>{t('hw.pinHint', { v: hw.host_cpus })}</small>
       </div>
       <footer>
         {#if running && resDirty}<span class="warn">{t('hw.nextBoot')}</span>{/if}

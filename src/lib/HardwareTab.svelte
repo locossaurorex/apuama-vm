@@ -3,7 +3,7 @@
   import { ask, confirmAsk } from './dialog.svelte.js';
   import PassthroughCard from './PassthroughCard.svelte';
   import { untrack } from 'svelte';
-  import { Cpu, MemoryStick, HardDrive, Disc, Network, ListOrdered, ChevronUp, ChevronDown, Plus, Trash2, Expand, Save, RotateCcw, Info, FolderOpen, FolderSync, Monitor, ShieldCheck } from '@lucide/svelte';
+  import { Cpu, MemoryStick, HardDrive, Disc, Network, ListOrdered, ChevronUp, ChevronDown, Plus, Trash2, Expand, Save, RotateCcw, Info, FolderOpen, FolderSync, Monitor, ShieldCheck, Volume2 } from '@lucide/svelte';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { hwApi, createApi } from './api.js';
   import { toast, friendlyError, fmtMem } from './store.svelte.js';
@@ -25,6 +25,8 @@
   let resDirty = $derived(hw && (vcpus !== hw.vcpus || memMib !== hw.memory_mib));
   let bootDirty = $state(false);
   let video = $state('');
+  let sound = $state('');
+  let soundDirty = $derived(hw && sound !== hw.sound);
   let videoDirty = $derived(hw && hw.video && video !== hw.video);
 
   async function load() {
@@ -34,6 +36,7 @@
       memMib = hw.memory_mib;
       bootMenu = hw.boot_menu;
       video = hw.video;
+      sound = hw.sound;
       const items = [
         ...hw.disks.map((d) => ({ key: `disk:${d.target}`, kind: d.device, label: d.device === 'cdrom' ? 'media.cdrom' : d.device === 'floppy' ? 'media.floppy' : 'hw.disk', sub: `${d.target} · ${d.source ? d.source.split('/').pop() : t('hw.empty')}`, order: d.boot_order })),
         ...hw.nics.map((n) => ({ key: `nic:${n.mac}`, kind: 'nic', label: 'hw.nicPxe', sub: `${n.source ?? n.kind} · ${n.mac}`, order: n.boot_order })),
@@ -74,6 +77,7 @@
     if (await confirmAsk(t('hw.tpmRemoveTitle'), t('hw.tpmRemoveBody'), { danger: true, confirmLabel: t('common.remove') }))
       run(() => hwApi.setTpm(connId, uuid, false), t('hw.tpmRemoved') + nextBoot());
   }
+  const saveSound = () => run(() => hwApi.setSound(connId, uuid, sound), t('hw.savedSound') + nextBoot());
   const saveBoot = () => run(() => hwApi.setBootOrder(connId, uuid, boot.filter((b) => b.on).map((b) => b.key), bootMenu), t('hw.savedBoot') + nextBoot());
 
   function move(i, delta) {
@@ -187,6 +191,25 @@
         {#if running && videoDirty}<span class="warn">{t('hw.nextBoot')}</span>{/if}
         <button class="btn ghost sm" disabled={!videoDirty || busy} onclick={() => (video = hw.video)}><RotateCcw size={14} /> {t('common.undo')}</button>
         <button class="btn primary sm" disabled={!videoDirty || busy} onclick={saveVideo}><Save size={14} /> {t('common.save')}</button>
+      </footer>
+    </section>
+
+    <section class="card">
+      <header><h3><Volume2 size={16} /> {t('hw.sound')}</h3></header>
+      <div class="res">
+        <select bind:value={sound} disabled={busy}>
+          {#if !['', 'ich9', 'ac97', 'ich6'].includes(sound)}<option value={sound}>{sound}</option>{/if}
+          <option value="">{t('hw.soundNone')}</option>
+          <option value="ich9">ich9 (HD Audio)</option>
+          <option value="ich6">ich6 (HD Audio)</option>
+          <option value="ac97">ac97</option>
+        </select>
+        <small>{t('hw.soundHint')}</small>
+      </div>
+      <footer>
+        {#if running && soundDirty}<span class="warn">{t('hw.nextBoot')}</span>{/if}
+        <button class="btn ghost sm" disabled={!soundDirty || busy} onclick={() => (sound = hw.sound)}><RotateCcw size={14} /> {t('common.undo')}</button>
+        <button class="btn primary sm" disabled={!soundDirty || busy} onclick={saveSound}><Save size={14} /> {t('common.save')}</button>
       </footer>
     </section>
 

@@ -56,6 +56,8 @@ pub struct Hardware {
     /// model of the primary <video> device ("" when the VM has none)
     video: String,
     tpm: bool,
+    /// model of the sound card ("" when none)
+    sound: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -174,6 +176,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             shares: parse_shares(&inactive),
             video: parse_video(&inactive),
             tpm: parse_tpm(&inactive),
+            sound: parse_sound(&inactive),
         })
     })
     .await
@@ -227,6 +230,35 @@ fn parse_video(xml: &str) -> String {
                 .and_then(|v| v.children().find(|c| c.has_tag_name("model")).and_then(|m| m.attribute("type").map(String::from)))
         })
         .unwrap_or_default()
+}
+
+const SOUND_MODELS: [&str; 3] = ["ich9", "ac97", "ich6"];
+
+fn parse_sound(xml: &str) -> String {
+    roxmltree::Document::parse(xml)
+        .ok()
+        .and_then(|d| d.descendants().find(|n| n.has_tag_name("sound")).and_then(|n| n.attribute("model").map(String::from)))
+        .unwrap_or_default()
+}
+
+/// Set the sound card model; "" removes the card. A SPICE display gets a matching
+/// `<audio type='spice'>` backend so the sound reaches the console.
+pub fn apply_sound(root: &mut Element, model: &str) -> CmdResult<()> {
+    if !model.is_empty() && !SOUND_MODELS.contains(&model) {
+        return Err("invalid sound model".into());
+    }
+    let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
+    let spice = devices.children.iter().any(|c| matches!(c, XMLNode::Element(g) if g.name == "graphics" && g.attributes.get("type").map(String::as_str) == Some("spice")));
+    remove_children(devices, "sound");
+    if model.is_empty() {
+        remove_children(devices, "audio");
+        return Ok(());
+    }
+    devices.children.push(XMLNode::Element(elem("sound", &[("model", model)], None)));
+    if spice && devices.get_child("audio").is_none() {
+        devices.children.push(XMLNode::Element(elem("audio", &[("id", "1"), ("type", "spice")], None)));
+    }
+    Ok(())
 }
 
 fn parse_tpm(xml: &str) -> bool {
@@ -369,6 +401,19 @@ pub async fn set_tpm(state: State<'_, AppState>, conn_id: String, uuid: String, 
         let d = lookup(&c, &uuid)?;
         let mut root = load_tree(&d)?;
         apply_tpm(&mut root, enabled)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_sound(state: State<'_, AppState>, conn_id: String, uuid: String, model: String) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_sound(&mut root, &model)?;
         save_tree(&c, &root)
     })
     .await
@@ -673,6 +718,26 @@ mod tests {
         assert_eq!(disks.len(), 2);
         assert_eq!(disks[1].boot_order, Some(1));
         assert_eq!(nics[0].mac, "52:54:00:aa:bb:cc");
+    }
+
+    #[test]
+    fn sound_card() {
+        assert_eq!(parse_sound(XML), "");
+        let spice = XML.replace("</devices>", "<graphics type='spice'/></devices>");
+        let mut root = Element::parse(spice.as_bytes()).unwrap();
+        apply_sound(&mut root, "ich9").unwrap();
+        apply_sound(&mut root, "ac97").unwrap(); // replaces, never duplicates
+        let out = roundtrip(&root);
+        assert_eq!(parse_sound(&out), "ac97");
+        assert_eq!(out.matches("<sound").count(), 1, "{out}");
+        assert_eq!(out.matches("<audio").count(), 1, "{out}");
+        apply_sound(&mut root, "").unwrap();
+        let out = roundtrip(&root);
+        assert!(!out.contains("<sound") && !out.contains("<audio"), "{out}");
+        assert!(apply_sound(&mut root, "x").is_err());
+        let mut vnc = Element::parse(XML.as_bytes()).unwrap();
+        apply_sound(&mut vnc, "ich9").unwrap();
+        assert!(!roundtrip(&vnc).contains("<audio"));
     }
 
     #[test]

@@ -24,7 +24,7 @@
 | | ISO download with SHA-256 check | ✅ (virt-manager lacks it) |
 | | Network (URL) install and PXE | ❌ |
 | | Container creation | ❌ |
-| | Choose display protocol (SPICE/VNC) | ❌ (always SPICE) |
+| | Choose display protocol (SPICE/VNC) | ✅ |
 | **Hardware** | CPU and memory, CPU mode | ✅ |
 | | CPU topology, pinning, NUMA | ❌ |
 | | CPU/memory hotplug, balloon | ❌ |

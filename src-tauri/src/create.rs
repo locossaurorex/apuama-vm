@@ -152,6 +152,9 @@ pub struct VmSpec {
     efi: bool,
     tpm: bool,
     start: bool,
+    /// VNC instead of SPICE (no audio, USB redirection or clipboard agent)
+    #[serde(default)]
+    vnc: bool,
 }
 
 pub(crate) fn valid_name(n: &str) -> bool {
@@ -229,14 +232,22 @@ fn build_xml(s: &VmSpec, emulator: &str, disk_path: &str) -> String {
         x += &format!("    <interface type='network'>\n      <source network='{}'/>\n      <model type='{net_model}'/>\n    </interface>\n", esc(net));
     }
     x += "    <channel type='unix'>\n      <target type='virtio' name='org.qemu.guest_agent.0'/>\n    </channel>\n";
-    x += "    <channel type='spicevmc'>\n      <target type='virtio' name='com.redhat.spice.0'/>\n    </channel>\n";
+    if !s.vnc {
+        x += "    <channel type='spicevmc'>\n      <target type='virtio' name='com.redhat.spice.0'/>\n    </channel>\n";
+    }
     x += "    <serial type='pty'>\n      <target port='0'/>\n    </serial>\n    <console type='pty'>\n      <target type='serial' port='0'/>\n    </console>\n";
     x += "    <input type='tablet' bus='usb'/>\n";
     // TCP on loopback works both locally (OpenGraphicsFD/TCP) and over `ssh -W`
-    x += "    <graphics type='spice' autoport='yes'>\n      <listen type='address' address='127.0.0.1'/>\n      <image compression='off'/>\n    </graphics>\n";
-    x += "    <sound model='ich9'/>\n    <audio id='1' type='spice'/>\n";
+    if s.vnc {
+        x += "    <graphics type='vnc' autoport='yes'>\n      <listen type='address' address='127.0.0.1'/>\n    </graphics>\n";
+    } else {
+        x += "    <graphics type='spice' autoport='yes'>\n      <listen type='address' address='127.0.0.1'/>\n      <image compression='off'/>\n    </graphics>\n";
+        x += "    <sound model='ich9'/>\n    <audio id='1' type='spice'/>\n";
+    }
     x += &format!("    <video>\n      <model type='{video}' heads='1' primary='yes'/>\n    </video>\n");
-    x += "    <redirdev bus='usb' type='spicevmc'/>\n    <redirdev bus='usb' type='spicevmc'/>\n";
+    if !s.vnc {
+        x += "    <redirdev bus='usb' type='spicevmc'/>\n    <redirdev bus='usb' type='spicevmc'/>\n";
+    }
     x += "    <memballoon model='virtio'>\n      <stats period='5'/>\n    </memballoon>\n";
     x += "    <rng model='virtio'>\n      <backend model='random'>/dev/urandom</backend>\n    </rng>\n";
     if s.tpm {
@@ -304,14 +315,25 @@ mod tests {
         VmSpec {
             name: "t<est>".into(), family, osinfo: Some("http://ubuntu.com/ubuntu/26.04".into()),
             vcpus: 2, memory_mib: 4096, disk_gib: Some(30), existing_disk: None, pool: "default".into(),
-            iso: Some("/tmp/a b.iso".into()), network: Some("default".into()), efi, tpm, start: false,
+            iso: Some("/tmp/a b.iso".into()), network: Some("default".into()), efi, tpm, start: false, vnc: false,
         }
+    }
+
+    #[test]
+    fn vnc_has_no_spice_parts() {
+        let mut s = spec(Family::Linux, true, false);
+        s.vnc = true;
+        let x = build_xml(&s, "/usr/bin/qemu-system-x86_64", "/var/lib/libvirt/images/t.qcow2");
+        roxmltree::Document::parse(&x).expect("well-formed");
+        assert!(x.contains("<graphics type='vnc'") && !x.contains("spice"), "{x}");
     }
 
     #[test]
     fn writes_sample_xml() {
         let dir = std::env::var("APUAMA_XML_OUT").unwrap_or_else(|_| std::env::temp_dir().display().to_string());
-        for (n, s) in [("linux", spec(Family::Linux, true, false)), ("win11", spec(Family::Windows, true, true)), ("win7", spec(Family::WindowsLegacy, false, false))] {
+        let mut vnc = spec(Family::Linux, false, false);
+        vnc.vnc = true;
+        for (n, s) in [("vnc", vnc), ("linux", spec(Family::Linux, true, false)), ("win11", spec(Family::Windows, true, true)), ("win7", spec(Family::WindowsLegacy, false, false))] {
             let x = build_xml(&s, "/usr/bin/qemu-system-x86_64", "/var/lib/libvirt/images/t.qcow2");
             assert!(x.contains("<name>t&lt;est&gt;</name>"));
             roxmltree::Document::parse(&x).expect("well-formed");

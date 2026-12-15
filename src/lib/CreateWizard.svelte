@@ -35,6 +35,7 @@
   let network = $state('default');
   let efi = $state(true);
   let tpm = $state(false);
+  let vnc = $state(false);
   let start = $state(true);
 
   const steps = ['wiz.stepSource', 'wiz.stepResources', 'wiz.stepFinish'];
@@ -112,7 +113,7 @@
         disk_gib: source === 'iso' ? diskGib : null,
         existing_disk: source === 'disk' ? path : null,
         pool, iso: source === 'iso' ? path : null,
-        network: network || null, efi, tpm, start,
+        network: network || null, efi, tpm, start, vnc,
       };
       const uuid = await createApi.create(connId, spec);
       await refresh(connId);
@@ -249,6 +250,10 @@
           <label class="tg" class:disabled={!opts?.tpm}>
             <input type="checkbox" bind:checked={tpm} disabled={!opts?.tpm} /><span class="sw"></span>
             <div><b><ShieldCheck size={14} /> TPM 2.0</b><small>{t('wiz.tpmHint')}</small></div>
+          </label>
+          <label class="tg">
+            <input type="checkbox" bind:checked={vnc} /><span class="sw"></span>
+            <div><b>{t('wiz.vnc')}</b><small>{t('wiz.vncHint')}</small></div>
           </label>
           <label class="tg">
             <input type="checkbox" bind:checked={start} /><span class="sw"></span>

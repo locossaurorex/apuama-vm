@@ -55,7 +55,8 @@
 | | Smartcard, channels, keyboard/mouse devices | ❌ (smartcard: this QEMU lacks support, so not offered) |
 | | Guest clock (UTC / local time) | ✅ |
 | | Hyper-V enlightenments toggle | ✅ |
-| | SMBIOS, individual Hyper-V flags | ❌ (XML editor) |
+| | SMBIOS machine identity (manufacturer, product, version, serial) | ✅ |
+| | Individual Hyper-V flags | ❌ (XML editor) |
 | | Full XML editor | ✅ |
 | **Snapshots** | Create, revert, delete (external, work with UEFI) | ✅ |
 | | Internal snapshots | ❌ (on purpose) |

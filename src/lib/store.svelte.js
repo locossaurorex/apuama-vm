@@ -157,6 +157,7 @@ export function friendlyError(msg) {
     [/^the address must start with https|^invalid download address|^the address must point to/i, 'err.dlUrl'],
     [/^invalid SHA-256/i, 'err.dlSum'],
     [/^invalid CPU set/i, 'err.cpuset'],
+    [/^invalid machine identity/i, 'err.smbios'],
     [/^the online vCPUs must be/i, 'err.vcpuOnline'],
     [/^invalid network disk/i, 'err.netDisk'],
     [/^(invalid IPv6|IPv6 prefix)/i, 'err.ipv6'],

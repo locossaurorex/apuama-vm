@@ -83,6 +83,10 @@
   let online = $state(1);
   $effect(() => { if (hw) online = hw.vcpu_current; });
   const saveOnline = () => run(() => hwApi.setVcpuCurrent(connId, uuid, online), t('hw.onlineSaved'));
+  let smb = $state({ manufacturer: '', product: '', version: '', serial: '' });
+  $effect(() => { if (hw) smb = { ...hw.smbios }; });
+  let smbDirty = $derived(hw && Object.keys(smb).some((k) => smb[k].trim() !== hw.smbios[k]));
+  const saveSmbios = () => run(() => hwApi.setSmbios(connId, uuid, smb), t('hw.savedExtra'));
   let cpuset = $state('');
   $effect(() => { if (hw) cpuset = hw.cpuset; });
   const saveCpuset = () => run(() => hwApi.setCpuset(connId, uuid, cpuset), t('hw.savedRes') + nextBoot());
@@ -322,6 +326,20 @@
         </footer>
       </section>
     {/if}
+
+    <section class="card">
+      <header><h3><Cpu size={16} /> {t('hw.smbios')}</h3></header>
+      <div class="form smbios">
+        {#each ['manufacturer', 'product', 'version', 'serial'] as k}
+          <label>{t('hw.smb.' + k)}<input bind:value={smb[k]} maxlength="64" disabled={busy} /></label>
+        {/each}
+      </div>
+      <small>{t('hw.smbiosHint')}</small>
+      <footer>
+        <button class="btn ghost sm" disabled={!smbDirty || busy} onclick={() => (smb = { ...hw.smbios })}><RotateCcw size={14} /> {t('common.undo')}</button>
+        <button class="btn primary sm" disabled={!smbDirty || busy} onclick={saveSmbios}><Save size={14} /> {t('common.save')}</button>
+      </footer>
+    </section>
 
     <section class="card">
       <header><h3><Cpu size={16} /> {t('hw.extras')}</h3></header>
@@ -590,4 +608,5 @@
   .tg input:checked + .sw::before { transform: translateX(14px); }
   .empty { color: var(--text-3); font-size: 13px; margin: 0; }
   .hbtns { display: flex; gap: 8px; }
+  .smbios { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 </style>

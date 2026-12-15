@@ -52,6 +52,7 @@ export const hwApi = {
   setClock: (connId, uuid, offset) => invoke('set_clock', { connId, uuid, offset }),
   setHyperv: (connId, uuid, on) => invoke('set_hyperv', { connId, uuid, on }),
   setOnCrash: (connId, uuid, action) => invoke('set_on_crash', { connId, uuid, action }),
+  setSmbios: (connId, uuid, smbios) => invoke('set_smbios', { connId, uuid, smbios }),
   setSound: (connId, uuid, model) => invoke('set_sound', { connId, uuid, model }),
   setTpm: (connId, uuid, enabled) => invoke('set_tpm', { connId, uuid, enabled }),
   setVideo: (connId, uuid, model) => invoke('set_video', { connId, uuid, model }),

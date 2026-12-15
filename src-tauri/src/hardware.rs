@@ -68,6 +68,7 @@ pub struct Hardware {
     tpm: bool,
     /// optional devices present: tablet, rng, watchdog
     usb: String,
+    smbios: Smbios,
     on_crash: String,
     hyperv: bool,
     /// guest clock: "utc" or "localtime" (Windows expects localtime)
@@ -204,6 +205,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             cpu_threads: parse_threads(&inactive),
             tpm: parse_tpm(&inactive),
             usb: parse_usb(&inactive),
+            smbios: parse_smbios(&inactive),
             on_crash: parse_on_crash(&inactive),
             hyperv: parse_hyperv(&inactive),
             clock: parse_clock(&inactive),
@@ -343,6 +345,81 @@ pub async fn set_firmware(state: State<'_, AppState>, conn_id: String, uuid: Str
 }
 
 const EXTRAS: [&str; 4] = ["tablet", "rng", "watchdog", "panic"];
+
+/// What the guest sees as its machine identity (SMBIOS "system" entries).
+#[derive(Serialize, Deserialize, Default, Clone)]
+pub struct Smbios {
+    manufacturer: String,
+    product: String,
+    version: String,
+    serial: String,
+}
+
+const SMBIOS_FIELDS: [&str; 4] = ["manufacturer", "product", "version", "serial"];
+
+fn parse_smbios(xml: &str) -> Smbios {
+    let mut out = Smbios::default();
+    let Ok(doc) = roxmltree::Document::parse(xml) else { return out };
+    let Some(sys) = doc
+        .root_element()
+        .children()
+        .find(|n| n.has_tag_name("sysinfo") && n.attribute("type") == Some("smbios"))
+        .and_then(|n| n.children().find(|c| c.has_tag_name("system")))
+    else {
+        return out;
+    };
+    for en in sys.children().filter(|c| c.has_tag_name("entry")) {
+        let v = en.text().unwrap_or("").trim().to_string();
+        match en.attribute("name") {
+            Some("manufacturer") => out.manufacturer = v,
+            Some("product") => out.product = v,
+            Some("version") => out.version = v,
+            Some("serial") => out.serial = v,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Set (or clear, when every field is empty) the SMBIOS system identity.
+pub fn apply_smbios(root: &mut Element, sm: &Smbios) -> CmdResult<()> {
+    let vals = [("manufacturer", &sm.manufacturer), ("product", &sm.product), ("version", &sm.version), ("serial", &sm.serial)];
+    for (_, v) in vals {
+        if v.len() > 64 || v.chars().any(|c| c.is_control()) {
+            return Err("invalid machine identity text".into());
+        }
+    }
+    root.children.retain(|c| !matches!(c, XMLNode::Element(e) if e.name == "sysinfo" && e.attributes.get("type").map(String::as_str) == Some("smbios")));
+    let os = root.get_mut_child("os").ok_or("XML without <os>")?;
+    remove_children(os, "smbios");
+    if vals.iter().all(|(_, v)| v.trim().is_empty()) {
+        return Ok(());
+    }
+    let mut system = elem("system", &[], None);
+    for (name, v) in vals.iter().filter(|(_, v)| !v.trim().is_empty()) {
+        system.children.push(XMLNode::Element(elem("entry", &[("name", name)], Some(v.trim()))));
+    }
+    os.children.push(XMLNode::Element(elem("smbios", &[("mode", "sysinfo")], None)));
+    let mut info = elem("sysinfo", &[("type", "smbios")], None);
+    info.children.push(XMLNode::Element(system));
+    // sysinfo goes right after <os> (libvirt does not care about order, but readers do)
+    let pos = root.children.iter().position(|c| matches!(c, XMLNode::Element(e) if e.name == "os")).map(|i| i + 1).unwrap_or(root.children.len());
+    root.children.insert(pos, XMLNode::Element(info));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_smbios(state: State<'_, AppState>, conn_id: String, uuid: String, smbios: Smbios) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_smbios(&mut root, &smbios)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
 
 const CRASH_ACTIONS: [&str; 5] = ["destroy", "restart", "preserve", "coredump-destroy", "coredump-restart"];
 
@@ -1438,6 +1515,23 @@ mod tests {
         assert!(!out.contains("network=\"default\""));
         assert!(apply_nic(&mut root, "00:00:00:00:00:00", "x", "virtio").is_err());
         assert!(apply_nic(&mut root, "52:54:00:aa:bb:cc", "x", "bogus").is_err());
+    }
+
+    #[test]
+    fn smbios_identity() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        let sm = Smbios { manufacturer: "ACME".into(), product: "Rocket & Co".into(), version: String::new(), serial: "SN-1".into() };
+        apply_smbios(&mut root, &sm).unwrap();
+        apply_smbios(&mut root, &sm).unwrap();
+        let out = roundtrip(&root);
+        let got = parse_smbios(&out);
+        assert_eq!((got.manufacturer.as_str(), got.product.as_str(), got.version.as_str(), got.serial.as_str()), ("ACME", "Rocket & Co", "", "SN-1"), "{out}");
+        assert_eq!(out.matches("<sysinfo").count(), 1);
+        assert_eq!(out.matches("<smbios").count(), 1);
+        apply_smbios(&mut root, &Smbios::default()).unwrap();
+        let out = roundtrip(&root);
+        assert!(!out.contains("sysinfo") && !out.contains("<smbios"), "{out}");
+        assert!(apply_smbios(&mut root, &Smbios { manufacturer: "a\nb".into(), ..Default::default() }).is_err());
     }
 
     #[test]

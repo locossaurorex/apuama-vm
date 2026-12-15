@@ -91,6 +91,73 @@ struct Progress {
     total: u64,
 }
 
+/// Create a volume named `name` in `p`, stream `url` into it and verify the SHA-256
+/// when one is known. The volume is deleted again on any failure.
+fn fetch_into_pool(app: &AppHandle, c: &virt::connect::Connect, p: &StoragePool, id: &str, url: &str, name: &str, want: Option<&str>) -> CmdResult<String> {
+    let total = content_length(url)?;
+    let xml = format!(
+        "<volume><name>{}</name><capacity unit='bytes'>{total}</capacity><target><format type='raw'/></target></volume>",
+        esc(name)
+    );
+    let vol = StorageVol::create_xml(p, &xml, 0).map_err(e)?;
+    let res = (|| -> CmdResult<()> {
+        let tx = Stream::new(c, 0).map_err(e)?;
+        vol.upload(&tx, 0, 0, 0).map_err(e)?;
+        let mut child = Command::new("curl")
+            .args(["-fsSL", "--proto", "=https", url])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|x| format!("curl: {x}"))?;
+        let mut out = child.stdout.take().unwrap();
+        let mut hasher = Sha256::new();
+        let mut buf = vec![0u8; 4 << 20];
+        let (mut done, mut last) = (0u64, 0u64);
+        let r = (|| -> CmdResult<()> {
+            loop {
+                let n = out.read(&mut buf).map_err(|x| x.to_string())?;
+                if n == 0 {
+                    break;
+                }
+                hasher.update(&buf[..n]);
+                let mut off = 0;
+                while off < n {
+                    off += tx.send(&buf[off..n]).map_err(e)?;
+                }
+                done += n as u64;
+                if done - last >= 32 << 20 {
+                    last = done;
+                    let _ = app.emit("iso-progress", Progress { id: id.into(), done, total });
+                }
+            }
+            if !child.wait().map_err(|x| x.to_string())?.success() || done != total {
+                return Err(format!("download interrupted ({done} of {total} bytes)"));
+            }
+            if let Some(want) = want {
+                let got: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+                if !got.eq_ignore_ascii_case(want) {
+                    return Err(format!("checksum mismatch for {name}: the download is corrupted"));
+                }
+            }
+            Ok(())
+        })();
+        match r {
+            Ok(()) => tx.finish().map_err(e),
+            Err(err) => {
+                let _ = child.kill();
+                let _ = tx.abort();
+                Err(err)
+            }
+        }
+    })();
+    if let Err(err) = res {
+        let _ = vol.delete(0);
+        return Err(err);
+    }
+    let _ = app.emit("iso-progress", Progress { id: id.into(), done: total, total });
+    vol.get_path().map_err(e)
+}
+
 #[tauri::command]
 pub async fn download_iso(app: AppHandle, state: State<'_, AppState>, conn_id: String, pool: String, id: String) -> CmdResult<String> {
     let c = state.conn(&conn_id)?;
@@ -103,67 +170,43 @@ pub async fn download_iso(app: AppHandle, state: State<'_, AppState>, conn_id: S
         if let Ok(v) = StorageVol::lookup_by_name(&p, &name) {
             return v.get_path().map_err(e);
         }
-        let url = format!("{}{}", entry.dir, name);
-        let total = content_length(&url)?;
-        let xml = format!(
-            "<volume><name>{}</name><capacity unit='bytes'>{total}</capacity><target><format type='raw'/></target></volume>",
-            esc(&name)
-        );
-        let vol = StorageVol::create_xml(&p, &xml, 0).map_err(e)?;
-        let res = (|| -> CmdResult<()> {
-            let tx = Stream::new(&c, 0).map_err(e)?;
-            vol.upload(&tx, 0, 0, 0).map_err(e)?;
-            let mut child = Command::new("curl")
-                .args(["-fsSL", "--proto", "=https", &url])
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()
-                .map_err(|x| format!("curl: {x}"))?;
-            let mut out = child.stdout.take().unwrap();
-            let mut hasher = Sha256::new();
-            let mut buf = vec![0u8; 4 << 20];
-            let (mut done, mut last) = (0u64, 0u64);
-            let r = (|| -> CmdResult<()> {
-                loop {
-                    let n = out.read(&mut buf).map_err(|x| x.to_string())?;
-                    if n == 0 {
-                        break;
-                    }
-                    hasher.update(&buf[..n]);
-                    let mut off = 0;
-                    while off < n {
-                        off += tx.send(&buf[off..n]).map_err(e)?;
-                    }
-                    done += n as u64;
-                    if done - last >= 32 << 20 {
-                        last = done;
-                        let _ = app.emit("iso-progress", Progress { id: id.clone(), done, total });
-                    }
-                }
-                if !child.wait().map_err(|x| x.to_string())?.success() || done != total {
-                    return Err(format!("download interrupted ({done} of {total} bytes)"));
-                }
-                let got: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
-                if got != want {
-                    return Err(format!("checksum mismatch for {name}: the download is corrupted"));
-                }
-                Ok(())
-            })();
-            match r {
-                Ok(()) => tx.finish().map_err(e),
-                Err(err) => {
-                    let _ = child.kill();
-                    let _ = tx.abort();
-                    Err(err)
-                }
+        fetch_into_pool(&app, &c, &p, &id, &format!("{}{}", entry.dir, name), &name, Some(&want))
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+/// File name of an https URL ("https://h/a/b.iso?x=1" -> "b.iso"); only plain ISO/IMG names.
+pub fn url_file_name(url: &str) -> CmdResult<String> {
+    let rest = url.strip_prefix("https://").ok_or("the address must start with https://")?;
+    if url.chars().any(|c| c.is_whitespace() || c == '\'' || c == '"') || !rest.contains('/') {
+        return Err("invalid download address".into());
+    }
+    let path = rest.split(['?', '#']).next().unwrap_or("");
+    let name = path.rsplit('/').next().unwrap_or("");
+    let lower = name.to_ascii_lowercase();
+    if name.len() > 128 || !(lower.ends_with(".iso") || lower.ends_with(".img")) || !name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
+        return Err("the address must point to an .iso or .img file".into());
+    }
+    Ok(name.to_string())
+}
+
+#[tauri::command]
+pub async fn download_iso_url(app: AppHandle, state: State<'_, AppState>, conn_id: String, pool: String, url: String, sha256: Option<String>) -> CmdResult<String> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<String> {
+        let name = url_file_name(url.trim())?;
+        let want = sha256.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        if let Some(w) = &want {
+            if w.len() != 64 || !w.chars().all(|c| c.is_ascii_hexdigit()) {
+                return Err("invalid SHA-256: expected 64 hexadecimal characters".into());
             }
-        })();
-        if let Err(err) = res {
-            let _ = vol.delete(0);
-            return Err(err);
         }
-        let _ = app.emit("iso-progress", Progress { id, done: total, total });
-        vol.get_path().map_err(e)
+        let p = StoragePool::lookup_by_name(&c, &pool).map_err(e)?;
+        if let Ok(v) = StorageVol::lookup_by_name(&p, &name) {
+            return v.get_path().map_err(e);
+        }
+        fetch_into_pool(&app, &c, &p, &name, url.trim(), &name, want.as_deref())
     })
     .await
     .map_err(|x| x.to_string())?
@@ -187,5 +230,14 @@ mod tests {
         assert_eq!(pick(&arch, &CATALOG[3]).unwrap().0, "archlinux-2026.12.01-x86_64.iso");
         let kali = format!("{}  kali-linux-2026.3-installer-everything-amd64.iso\n{}  kali-linux-2026.3-installer-amd64.iso\n{}  kali-linux-2026.3-installer-amd64.iso.torrent\n", "1".repeat(64), "2".repeat(64), "3".repeat(64));
         assert_eq!(pick(&kali, &CATALOG[4]).unwrap(), ("kali-linux-2026.3-installer-amd64.iso".into(), "2".repeat(64)));
+    }
+
+    #[test]
+    fn url_names() {
+        assert_eq!(url_file_name("https://mirror.example.org/iso/alpine-3.20-x86_64.iso").unwrap(), "alpine-3.20-x86_64.iso");
+        assert_eq!(url_file_name("https://h/a/b.ISO?token=1#x").unwrap(), "b.ISO");
+        for bad in ["http://h/a.iso", "https://h", "https://h/a.zip", "https://h/a b.iso", "https://h/../x'y.iso", "ftp://h/a.iso", "https://h/dir/"] {
+            assert!(url_file_name(bad).is_err(), "{bad}");
+        }
     }
 }

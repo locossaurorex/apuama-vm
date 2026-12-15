@@ -23,7 +23,8 @@
 | | Per-OS defaults (Windows 11 TPM + Secure Boot, VirtIO) | ✅ |
 | | ISO download with SHA-256 check | ✅ (virt-manager lacks it) |
 | | Network boot (PXE) | ✅ |
-| | Install from a URL (kernel/initrd) | ❌ |
+| | Download an ISO from any https address (optional SHA-256) | ✅ |
+| | Install from a URL (kernel/initrd, virt-install --location) | ❌ |
 | | Container creation | ❌ |
 | | Choose display protocol (SPICE/VNC) | ✅ |
 | **Hardware** | CPU and memory, CPU mode | ✅ |

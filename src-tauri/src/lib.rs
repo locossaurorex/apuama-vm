@@ -49,6 +49,7 @@ pub fn run() {
             create::create_vm,
             iso::iso_catalog,
             iso::download_iso,
+            iso::download_iso_url,
             devices::list_media,
             devices::change_media,
             guest::guest_info,

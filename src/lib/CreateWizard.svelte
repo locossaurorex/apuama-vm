@@ -28,6 +28,8 @@
   // ISO download
   let catalog = $state([]);
   let isoId = $state('');
+  let dlUrl = $state('');
+  let dlSum = $state('');
   let dl = $state(null); // { done, total } while downloading
   // step 2 — finish
   let name = $state('');
@@ -66,7 +68,7 @@
 
   $effect(() => {
     createApi.isoCatalog().then((c) => { catalog = c; isoId = c[0]?.id ?? ''; });
-    const un = listen('iso-progress', (ev) => { if (dl && ev.payload.id === isoId) dl = { done: ev.payload.done, total: ev.payload.total }; });
+    const un = listen('iso-progress', (ev) => { if (dl && (ev.payload.id === isoId || ev.payload.id === dlUrl.split(/[?#]/)[0].split('/').pop())) dl = { done: ev.payload.done, total: ev.payload.total }; });
     return () => un.then((f) => f());
   });
 
@@ -74,6 +76,18 @@
     dl = { done: 0, total: 0 };
     try {
       path = await createApi.downloadIso(connId, pool, isoId);
+      onPath();
+    } catch (e) {
+      toast(friendlyError(String(e)));
+    } finally {
+      dl = null;
+    }
+  }
+
+  async function downloadUrl() {
+    dl = { done: 0, total: 0 };
+    try {
+      path = await createApi.downloadIsoUrl(connId, pool, dlUrl.trim(), dlSum.trim() || null);
       onPath();
     } catch (e) {
       toast(friendlyError(String(e)));
@@ -171,6 +185,17 @@
           {#if opts && !opts.local}<small>{t('wiz.remotePath')}</small>{/if}
         </label>{:else}<p class="pxe">{t('wiz.pxeNote')}</p>{/if}
 
+        {#if source === 'iso'}
+          <div class="dl">
+            <span class="lbl">{t('wiz.fromUrl')}</span>
+            <div class="pathrow">
+              <input bind:value={dlUrl} placeholder="https://mirror.example.org/distro.iso" disabled={!!dl} />
+              <input bind:value={dlSum} placeholder={t('wiz.sha256')} disabled={!!dl} class="sum" />
+              <button class="btn" disabled={!!dl || !pool || !dlUrl.trim()} onclick={downloadUrl}><Download size={15} /> {t('wiz.download')}</button>
+            </div>
+            <small>{t('wiz.urlHint')}</small>
+          </div>
+        {/if}
         {#if source === 'iso' && catalog.length}
           <div class="dl">
             <span class="lbl">{t('wiz.orDownload')}</span>
@@ -342,4 +367,5 @@
   .summary span { display: block; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; }
   footer { margin-top: auto; display: flex; justify-content: space-between; padding: 14px 0 0;
     position: sticky; bottom: 0; background: var(--surface); box-shadow: 0 -12px 16px -8px var(--surface); padding-bottom: 20px; }
+  .sum { max-width: 220px; }
 </style>

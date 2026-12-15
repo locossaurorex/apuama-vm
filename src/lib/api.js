@@ -23,6 +23,7 @@ export const createApi = {
   options: (connId) => invoke('create_options', { connId }),
   create: (connId, spec) => invoke('create_vm', { connId, spec }),
   isoCatalog: () => invoke('iso_catalog'),
+  downloadIsoUrl: (connId, pool, url, sha256) => invoke('download_iso_url', { connId, pool, url, sha256 }),
   downloadIso: (connId, pool, id) => invoke('download_iso', { connId, pool, id }),
 };
 

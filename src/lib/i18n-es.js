@@ -92,6 +92,7 @@ export default {
   'hw.xPanic': 'Aviso de fallo', 'hw.xPanicHint': 'pvpanic: permite al invitado avisar al host de que se bloqueó (aparece en el log de libvirt).',
   'hw.clock': 'Reloj del invitado', 'hw.clockUtc': 'UTC (Linux, macOS)', 'hw.clockLocal': 'Hora local (Windows)', 'hw.clockHint': 'Windows guarda la hora local en el reloj de hardware; con la opción equivocada la hora queda desfasada por la zona horaria.', 'hw.clockSaved': 'Reloj cambiado.',
   'hw.hyperv': 'Optimizaciones Hyper-V', 'hw.hypervHint': 'Hace los invitados Windows más rápidos y ligeros para el host. Solo para Windows; apaga la VM para cambiarlo.',
+  'wiz.fromUrl': 'O descarga desde una dirección', 'wiz.sha256': 'SHA-256 (opcional)', 'wiz.urlHint': 'Una dirección https de un archivo .iso o .img. Con el SHA-256 la descarga se verifica y se borra si no coincide.', 'err.dlUrl': 'Usa una dirección https que termine en un nombre de archivo .iso o .img.', 'err.dlSum': 'El SHA-256 debe tener 64 caracteres hexadecimales.',
   'hw.cpuMem': 'Procesador y memoria', 'hw.vcpus': 'vCPU', 'hw.hostCpus': 'Host: {n} CPU lógicas', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Se aplica en el próximo arranque', 'hw.nextBootSuffix': ' Se aplica en el próximo arranque de la VM.',
   'hw.savedRes': 'CPU/memoria guardadas.', 'hw.bootOrder': 'Orden de arranque', 'hw.bootMenu': 'Menú de arranque', 'hw.savedBoot': 'Orden de arranque guardado.',

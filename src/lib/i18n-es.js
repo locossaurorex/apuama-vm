@@ -64,6 +64,7 @@ export default {
   'hw.sound': 'Tarjeta de sonido', 'hw.soundNone': 'Ninguna', 'hw.soundHint': 'El audio del invitado suena por la consola SPICE. ich9 sirve para la mayoría de sistemas; ac97 es para invitados muy antiguos.', 'hw.savedSound': 'Tarjeta de sonido guardada.',
   'hw.cpuMode': 'Modo de CPU', 'hw.cpuModeHint': 'host-passthrough es el más rápido; host-model mantiene una CPU estable entre actualizaciones del host y sirve para mover la VM a otra máquina.',
   'vm.notes': 'Notas', 'vm.notesHint': 'Notas libres sobre esta VM',
+  'hw.trimHint': 'Pasa TRIM a la imagen del disco: el espacio liberado en el invitado se devuelve al host', 'hw.trimIde': 'TRIM no está disponible en discos IDE', 'hw.savedTrim': 'Ajuste de TRIM guardado.',
   'hw.cpuMem': 'Procesador y memoria', 'hw.vcpus': 'vCPU', 'hw.hostCpus': 'Host: {n} CPU lógicas', 'hw.hostMem': 'Host: {v}',
   'hw.nextBoot': 'Se aplica en el próximo arranque', 'hw.nextBootSuffix': ' Se aplica en el próximo arranque de la VM.',
   'hw.savedRes': 'CPU/memoria guardadas.', 'hw.bootOrder': 'Orden de arranque', 'hw.bootMenu': 'Menú de arranque', 'hw.savedBoot': 'Orden de arranque guardado.',

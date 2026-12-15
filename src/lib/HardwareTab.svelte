@@ -80,6 +80,7 @@
       run(() => hwApi.setTpm(connId, uuid, false), t('hw.tpmRemoved') + nextBoot());
   }
   const saveSound = () => run(() => hwApi.setSound(connId, uuid, sound), t('hw.savedSound') + nextBoot());
+  const toggleTrim = (d) => run(() => hwApi.setDiskDiscard(connId, uuid, d.target, !d.discard), t('hw.savedTrim') + nextBoot());
   const saveBoot = () => run(() => hwApi.setBootOrder(connId, uuid, boot.filter((b) => b.on).map((b) => b.key), bootMenu), t('hw.savedBoot') + nextBoot());
 
   function move(i, delta) {
@@ -277,6 +278,7 @@
               <small>{t('hw.usedHost', { a: fmtMem(d.allocation_bytes / 1024), c: fmtMem(d.capacity_bytes / 1024) })}</small>
             {/if}
           </div>
+          <label class="mini" title={t(d.bus === 'ide' ? 'hw.trimIde' : 'hw.trimHint')}><input type="checkbox" checked={d.discard} disabled={busy || d.bus === 'ide'} onchange={() => toggleTrim(d)} /> TRIM</label>
           <button class="btn ghost sm" disabled={busy || !d.capacity_bytes} onclick={() => resize(d)}><Expand size={14} /> {t('hw.expand')}</button>
           <button class="btn ghost sm danger" disabled={busy} onclick={() => removeDisk(d)} title={t('common.remove')}><Trash2 size={14} /></button>
         </div>

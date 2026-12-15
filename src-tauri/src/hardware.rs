@@ -23,6 +23,8 @@ pub struct Disk {
     device: String,
     source: Option<String>,
     format: Option<String>,
+    /// TRIM/discard passed to the image (driver discard='unmap')
+    discard: bool,
     boot_order: Option<u32>,
     capacity_bytes: Option<u64>,
     allocation_bytes: Option<u64>,
@@ -128,6 +130,7 @@ fn parse_hw(xml: &str) -> CmdResult<(u32, u64, String, String, Option<String>, b
                 device: d.attribute("device").unwrap_or("disk").into(),
                 source: child(&d, "source").and_then(|s| s.attribute("file").or(s.attribute("dev")).or(s.attribute("volume"))).map(String::from),
                 format: child(&d, "driver").and_then(|s| s.attribute("type")).map(String::from),
+                discard: child(&d, "driver").and_then(|s| s.attribute("discard")) == Some("unmap"),
                 boot_order: boot_of(&d),
                 capacity_bytes: None,
                 allocation_bytes: None,
@@ -299,6 +302,31 @@ pub fn apply_video(root: &mut Element, model: &str) -> CmdResult<()> {
     Ok(())
 }
 
+/// Turn TRIM/discard on or off for one disk, so deleted guest data shrinks a sparse image.
+pub fn apply_discard(root: &mut Element, target: &str, on: bool) -> CmdResult<()> {
+    let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
+    for dev in devices.children.iter_mut() {
+        let XMLNode::Element(d) = dev else { continue };
+        if d.name != "disk" || d.get_child("target").and_then(|t| t.attributes.get("dev")).map(String::as_str) != Some(target) {
+            continue;
+        }
+        if d.get_child("target").and_then(|t| t.attributes.get("bus")).map(String::as_str) == Some("ide") {
+            return Err("TRIM needs a virtio, SCSI or SATA disk".into());
+        }
+        if d.get_child("driver").is_none() {
+            d.children.insert(0, XMLNode::Element(elem("driver", &[("name", "qemu")], None)));
+        }
+        let drv = d.get_mut_child("driver").unwrap();
+        if on {
+            drv.attributes.insert("discard".into(), "unmap".into());
+        } else {
+            drv.attributes.remove("discard");
+        }
+        return Ok(());
+    }
+    Err(format!("no disk {target}"))
+}
+
 /// CPU count and memory, saved to the persistent config (applies on next boot).
 pub fn apply_resources(root: &mut Element, vcpus: u32, memory_mib: u64) {
     let v = vcpus.to_string();
@@ -445,6 +473,19 @@ pub async fn set_sound(state: State<'_, AppState>, conn_id: String, uuid: String
         let d = lookup(&c, &uuid)?;
         let mut root = load_tree(&d)?;
         apply_sound(&mut root, &model)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_disk_discard(state: State<'_, AppState>, conn_id: String, uuid: String, target: String, on: bool) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_discard(&mut root, &target, on)?;
         save_tree(&c, &root)
     })
     .await
@@ -749,6 +790,21 @@ mod tests {
         assert_eq!(disks.len(), 2);
         assert_eq!(disks[1].boot_order, Some(1));
         assert_eq!(nics[0].mac, "52:54:00:aa:bb:cc");
+    }
+
+    #[test]
+    fn disk_discard() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_discard(&mut root, "vda", true).unwrap();
+        let out = roundtrip(&root);
+        assert!(out.contains("discard=\"unmap\""), "{out}");
+        assert!(parse_hw(&out).unwrap().6[0].discard);
+        apply_discard(&mut root, "vda", false).unwrap();
+        assert!(!roundtrip(&root).contains("discard"));
+        assert!(apply_discard(&mut root, "vdz", true).is_err());
+        let ide = XML.replace("<target dev='vda' bus='virtio'/>", "<target dev='hda' bus='ide'/>");
+        let mut root = Element::parse(ide.as_bytes()).unwrap();
+        assert!(apply_discard(&mut root, "hda", true).is_err());
     }
 
     #[test]

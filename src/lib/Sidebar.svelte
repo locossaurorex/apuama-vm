@@ -1,6 +1,6 @@
 <script>
   import { t } from './i18n.svelte.js';
-  import { Plus, LayoutGrid, Unplug, Languages, Database, Network, Info } from '@lucide/svelte';
+  import { Plus, LayoutGrid, Unplug, Languages, Database, Network, Info, Search } from '@lucide/svelte';
   import AboutDialog from './AboutDialog.svelte';
   let showAbout = $state(false);
   import { i18n, setLocale, LOCALES } from './i18n.svelte.js';
@@ -20,6 +20,9 @@
     <span>Apuama</span>
   </div>
 
+  <button class="nav find" onclick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}>
+    <Search size={16} /> <span class="n">{t('pal.open')}</span> <kbd>Ctrl K</kbd>
+  </button>
   <button class="nav" class:on={!app.selected && !app.hostView} onclick={() => { app.selected = null; app.hostView = null; }}>
     <LayoutGrid size={16} /> {t('nav.overview')}
   </button>
@@ -77,6 +80,7 @@
   .gact { display: flex; gap: 2px; }
   .ghead:hover .icon { opacity: 1; } .icon:hover { color: var(--danger); }
   .icon.add-vm { opacity: 1; } .icon.add-vm:hover { color: var(--accent); }
+  .find kbd { margin-left: auto; font: inherit; font-size: 11px; color: var(--text-3); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; }
   .nav { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; color: var(--text-2);
     font: inherit; font-size: 14px; padding: 9px 10px; border-radius: 10px; cursor: pointer; text-align: left; }
   .nav:hover { background: var(--surface-2); color: var(--text); }

@@ -10,6 +10,19 @@
   let uuid = $derived(dom.uuid);
   let running = $derived(dom.state === 'running' || dom.state === 'paused');
   let snaps = $state([]);
+  // tree order: each snapshot right under its parent, indented by depth (newest first among siblings)
+  let tree = $derived.by(() => {
+    const names = new Set(snaps.map((s) => s.name));
+    const out = [];
+    const walk = (parent, depth) => {
+      for (const s of snaps.filter((x) => (names.has(x.parent) ? x.parent : null) === parent).sort((a, b) => b.created - a.created)) {
+        out.push({ s, depth });
+        walk(s.name, depth + 1);
+      }
+    };
+    walk(null, 0);
+    return out;
+  });
   let busy = $state('');
 
   async function load() {
@@ -80,8 +93,8 @@
 
   {#if snaps.length}
     <ol class="timeline">
-      {#each snaps as s (s.name)}
-        <li class:current={s.current}>
+      {#each tree as { s, depth } (s.name)}
+        <li class:current={s.current} style:margin-left={depth * 28 + 'px'}>
           <span class="dot"></span>
           <div class="card item">
             <div class="main">

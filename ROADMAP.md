@@ -48,7 +48,7 @@
 | | Full XML editor | ✅ |
 | **Snapshots** | Create, revert, delete (external, work with UEFI) | ✅ |
 | | Internal snapshots | ❌ (on purpose) |
-| | Snapshot tree | ❌ (flat list) |
+| | Snapshot tree | ✅ |
 | **Storage** | Directory pools: list, create, start/stop, autostart, remove | ✅ |
 | | Volumes: create, delete | ✅ |
 | | NFS pools | 🟡 (XML validated by libvirt; not mounted against a real server) |

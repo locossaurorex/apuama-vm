@@ -7,7 +7,7 @@
 | **Connections** | Local (`qemu:///system`, `session`) and SSH | ✅ |
 | | SSH key, agent or password | ✅ |
 | | Saved connections, auto-reconnect | ✅ |
-| | TLS and TCP transports | 🟡 (type the URI in "custom"; add `?pkipath=DIR` for client certificates. TCP console checked against a throwaway libvirtd. TLS connection checked against a real host with test certificates: VM list and overview. TLS console not yet run; display traffic is not encrypted) |
+| | TLS and TCP transports | ✅ (type the URI in "custom"; add `?pkipath=DIR` for client certificates). Checked against a real host with test certificates: VM list, overview and the VNC console. Display traffic itself is not encrypted; no SASL or other auth tried |
 | | Other hypervisors (Xen, LXC, VMware…) | ❌ (QEMU/KVM only) |
 | **Lifecycle** | Start, shut down, reboot, pause/resume, reset, force off | ✅ |
 | | Autostart | ✅ |

@@ -57,7 +57,7 @@
 | | Guest clock (UTC / local time) | ✅ |
 | | Hyper-V enlightenments toggle | ✅ |
 | | SMBIOS machine identity (manufacturer, product, version, serial) | ✅ |
-| | Individual Hyper-V flags | ❌ (XML editor) |
+| | Individual Hyper-V flags | ✅ (11 flags, with their dependencies) |
 | | Full XML editor | ✅ |
 | **Snapshots** | Create, revert, delete (external, work with UEFI) | ✅ |
 | | Internal snapshots | ❌ (on purpose) |

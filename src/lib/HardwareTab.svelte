@@ -93,6 +93,19 @@
   $effect(() => { if (hw) { slots = hw.mem_slots; hotMax = hw.max_memory_mib || hw.memory_mib * 2; } });
   const saveHotplug = () => run(() => hwApi.setMaxMemory(connId, uuid, slots, hotMax), t('hw.savedRes') + nextBoot());
   const plugDimm = () => run(() => hwApi.addDimm(connId, uuid, dimmMib), t('hw.dimmAdded'));
+  const HV = ['relaxed', 'vapic', 'spinlocks', 'vpindex', 'runtime', 'synic', 'stimer', 'reset', 'frequencies', 'tlbflush', 'ipi'];
+  const HV_DEFAULT = ['relaxed', 'vapic', 'spinlocks', 'vpindex', 'synic', 'stimer'];
+  const HV_DEPS = { stimer: 'synic', tlbflush: 'vpindex', ipi: 'vpindex' };
+  let hvSel = $state([]);
+  $effect(() => { if (hw) hvSel = [...hw.hyperv]; });
+  let hvDirty = $derived(hw && hvSel.join() !== hw.hyperv.join());
+  // keep the picks consistent: a flag brings what it needs; dropping that drops what depends on it
+  function toggleHv(f, on) {
+    let next = on ? [...hvSel, f, ...(HV_DEPS[f] ? [HV_DEPS[f]] : [])] : hvSel.filter((x) => x !== f);
+    if (!on) next = next.filter((x) => HV_DEPS[x] !== f);
+    hvSel = HV.filter((x) => next.includes(x));
+  }
+  const saveHv = () => run(() => hwApi.setHyperv(connId, uuid, hvSel), t('hw.savedExtra'));
   let numa = $state(1);
   $effect(() => { if (hw) numa = hw.numa_nodes; });
   const saveNuma = () => run(() => hwApi.setNuma(connId, uuid, numa), t('hw.savedRes') + nextBoot());
@@ -409,10 +422,20 @@
           <div><b>{t(label)}</b><small>{t(label + 'Hint')}</small></div>
         </label>
       {/each}
-      <label class="tg xrow">
-        <input type="checkbox" checked={hw.hyperv} disabled={busy || running} onchange={(e) => run(() => hwApi.setHyperv(connId, uuid, e.currentTarget.checked), t('hw.savedExtra'))} /><span class="sw"></span>
-        <div><b>{t('hw.hyperv')}</b><small>{t('hw.hypervHint')}</small></div>
-      </label>
+      <div class="res modebox">
+        <div class="rhead"><Cpu size={15} /> {t('hw.hyperv')} <span class="chip">{hw.hyperv.length} / {HV.length}</span></div>
+        <div class="hv">
+          {#each HV as f}
+            <label><input type="checkbox" checked={hvSel.includes(f)} disabled={busy || running} onchange={(e) => toggleHv(f, e.currentTarget.checked)} /> {f}</label>
+          {/each}
+        </div>
+        <div class="row">
+          <button class="btn sm" disabled={busy || running} onclick={() => (hvSel = [...HV_DEFAULT])}>{t('hw.hvRecommended')}</button>
+          <button class="btn sm" disabled={busy || running} onclick={() => (hvSel = [])}>{t('hw.hvNone')}</button>
+          <button class="btn primary sm" disabled={busy || running || !hvDirty} onclick={saveHv}><Save size={14} /> {t('common.save')}</button>
+        </div>
+        <small>{t('hw.hypervHint')}</small>
+      </div>
       <div class="res modebox">
         <div class="rhead"><Cpu size={15} /> {t('hw.onCrash')}</div>
         <select value={hw.on_crash} disabled={busy} onchange={(e) => run(() => hwApi.setOnCrash(connId, uuid, e.currentTarget.value), t('hw.savedExtra'))}>
@@ -669,6 +692,8 @@
   .empty { color: var(--text-3); font-size: 13px; margin: 0; }
   .hbtns { display: flex; gap: 8px; }
   .smbios { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 12px; font-size: 13px; }
+  .hv label { display: flex; align-items: center; gap: 6px; }
   .hp { align-items: flex-end; }
   .hp label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
   .pins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 220px; overflow: auto; }

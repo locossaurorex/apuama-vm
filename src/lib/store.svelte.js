@@ -158,6 +158,7 @@ export function friendlyError(msg) {
     [/^remove the DIMMs first/i, 'err.dimmsFirst'],
     [/memory hotplug is not enabled/i, 'err.hotplugOff'],
     [/^invalid NUMA node count/i, 'err.numa'],
+    [/^invalid Hyper-V flags/i, 'err.hyperv'],
     [/^the address must point to a file/i, 'err.bootUrl'],
     [/^invalid kernel (boot files|command line)/i, 'err.kernelBoot'],
     [/^the address must start with https|^invalid download address|^the address must point to/i, 'err.dlUrl'],

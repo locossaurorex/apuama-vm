@@ -80,7 +80,7 @@ pub struct Hardware {
     direct_kernel: Option<String>,
     smbios: Smbios,
     on_crash: String,
-    hyperv: bool,
+    hyperv: Vec<String>,
     /// guest clock: "utc" or "localtime" (Windows expects localtime)
     clock: String,
     /// vCPUs online now (`<vcpu current>`); equals `vcpus` unless some are held offline
@@ -504,14 +504,43 @@ pub async fn set_on_crash(state: State<'_, AppState>, conn_id: String, uuid: Str
     .map_err(|x| x.to_string())?
 }
 
-fn parse_hyperv(xml: &str) -> bool {
-    roxmltree::Document::parse(xml)
-        .map(|d| d.descendants().any(|n| n.has_tag_name("hyperv")))
-        .unwrap_or(false)
+/// Hyper-V enlightenments libvirt can switch on, and what each needs to work.
+const HYPERV_FLAGS: [(&str, Option<&str>); 11] = [
+    ("relaxed", None),
+    ("vapic", None),
+    ("spinlocks", None),
+    ("vpindex", None),
+    ("runtime", None),
+    ("synic", None),
+    ("stimer", Some("synic")),
+    ("reset", None),
+    ("frequencies", None),
+    ("tlbflush", Some("vpindex")),
+    ("ipi", Some("vpindex")),
+];
+
+/// Hyper-V flags that are on, in `HYPERV_FLAGS` order.
+fn parse_hyperv(xml: &str) -> Vec<String> {
+    let Ok(doc) = roxmltree::Document::parse(xml) else { return vec![] };
+    let Some(h) = doc.descendants().find(|n| n.has_tag_name("hyperv")) else { return vec![] };
+    HYPERV_FLAGS
+        .iter()
+        .filter(|(f, _)| h.children().any(|c| c.has_tag_name(*f) && c.attribute("state") != Some("off")))
+        .map(|(f, _)| f.to_string())
+        .collect()
 }
 
-/// Hyper-V enlightenments make Windows guests faster and lighter on the host.
-pub fn apply_hyperv(root: &mut Element, on: bool) -> CmdResult<()> {
+/// Hyper-V enlightenments make Windows guests faster and lighter on the host. An empty
+/// list turns them (and the Hyper-V clock) off.
+pub fn apply_hyperv(root: &mut Element, flags: &[String]) -> CmdResult<()> {
+    for f in flags {
+        match HYPERV_FLAGS.iter().find(|(n, _)| n == f) {
+            None => return Err("invalid Hyper-V flags".into()),
+            Some((_, Some(dep))) if !flags.iter().any(|x| x == dep) => return Err("invalid Hyper-V flags".into()),
+            _ => {}
+        }
+    }
+    let on = !flags.is_empty();
     if root.get_child("features").is_none() {
         root.children.push(XMLNode::Element(elem("features", &[], None)));
     }
@@ -519,10 +548,10 @@ pub fn apply_hyperv(root: &mut Element, on: bool) -> CmdResult<()> {
     remove_children(f, "hyperv");
     if on {
         let mut h = elem("hyperv", &[("mode", "custom")], None);
-        for (n, extra) in [("relaxed", None), ("vapic", None), ("spinlocks", Some(("retries", "8191"))), ("vpindex", None), ("synic", None), ("stimer", None)] {
+        for (n, _) in HYPERV_FLAGS.iter().filter(|(n, _)| flags.iter().any(|x| x == n)) {
             let mut a = vec![("state", "on")];
-            if let Some(x) = extra {
-                a.push(x);
+            if *n == "spinlocks" {
+                a.push(("retries", "8191"));
             }
             h.children.push(XMLNode::Element(elem(n, &a, None)));
         }
@@ -540,12 +569,12 @@ pub fn apply_hyperv(root: &mut Element, on: bool) -> CmdResult<()> {
 }
 
 #[tauri::command]
-pub async fn set_hyperv(state: State<'_, AppState>, conn_id: String, uuid: String, on: bool) -> CmdResult<()> {
+pub async fn set_hyperv(state: State<'_, AppState>, conn_id: String, uuid: String, flags: Vec<String>) -> CmdResult<()> {
     let c = state.conn(&conn_id)?;
     tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
         let d = lookup(&c, &uuid)?;
         let mut root = load_tree(&d)?;
-        apply_hyperv(&mut root, on)?;
+        apply_hyperv(&mut root, &flags)?;
         save_tree(&c, &root)
     })
     .await
@@ -1808,16 +1837,19 @@ mod tests {
 
     #[test]
     fn hyperv_toggle() {
+        let all = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         let mut root = Element::parse(XML.as_bytes()).unwrap();
-        apply_hyperv(&mut root, true).unwrap();
-        apply_hyperv(&mut root, true).unwrap();
+        apply_hyperv(&mut root, &all(&["relaxed", "vapic", "spinlocks", "vpindex", "synic", "stimer"])).unwrap();
+        apply_hyperv(&mut root, &all(&["relaxed", "vpindex", "ipi"])).unwrap();
         let out = roundtrip(&root);
-        assert!(parse_hyperv(&out));
+        assert_eq!(parse_hyperv(&out), all(&["relaxed", "vpindex", "ipi"]), "{out}");
         assert_eq!(out.matches("<hyperv").count(), 1, "{out}");
         assert_eq!(out.matches("hypervclock").count(), 1, "{out}");
-        apply_hyperv(&mut root, false).unwrap();
+        // a flag without what it depends on, or an unknown one, is refused
+        assert!(apply_hyperv(&mut root, &all(&["stimer"])).is_err() && apply_hyperv(&mut root, &all(&["ipi"])).is_err() && apply_hyperv(&mut root, &all(&["nope"])).is_err());
+        apply_hyperv(&mut root, &[]).unwrap();
         let out = roundtrip(&root);
-        assert!(!parse_hyperv(&out) && !out.contains("hypervclock"), "{out}");
+        assert!(parse_hyperv(&out).is_empty() && !out.contains("hypervclock"), "{out}");
     }
 
     #[test]

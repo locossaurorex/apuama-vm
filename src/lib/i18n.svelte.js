@@ -505,7 +505,7 @@ const pt = {
 };
 
 export const LOCALES = { en: 'English', es: 'Español', 'pt-BR': 'Português (Brasil)' };
-const DICTS = { en, es, 'pt-BR': pt };
+export const DICTS = { en, es, 'pt-BR': pt };
 
 function initial() {
   const saved = typeof localStorage !== 'undefined' && localStorage.getItem(KEY);

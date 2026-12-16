@@ -34,7 +34,7 @@
 | | NUMA topology | ✅ (even split of vCPUs and memory into guest nodes; no host-node binding) |
 | | Live memory (balloon) | ✅ |
 | | vCPU hot-plug (online vCPU count) | ✅ |
-| | Memory hot-plug (DIMMs) | ❌ (balloon only) |
+| | Memory hot-plug (DIMMs) | ✅ (add only; DIMMs are not removed live) |
 | | Boot order and boot menu | ✅ |
 | | UEFI/BIOS (at creation) | ✅ |
 | | Change firmware after creation (BIOS ↔ UEFI) | ✅ |

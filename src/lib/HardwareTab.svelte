@@ -87,6 +87,12 @@
   $effect(() => { if (hw) smb = { ...hw.smbios }; });
   let smbDirty = $derived(hw && Object.keys(smb).some((k) => smb[k].trim() !== hw.smbios[k]));
   const saveSmbios = () => run(() => hwApi.setSmbios(connId, uuid, smb), t('hw.savedExtra'));
+  let slots = $state(0);
+  let hotMax = $state(0);
+  let dimmMib = $state(512);
+  $effect(() => { if (hw) { slots = hw.mem_slots; hotMax = hw.max_memory_mib || hw.memory_mib * 2; } });
+  const saveHotplug = () => run(() => hwApi.setMaxMemory(connId, uuid, slots, hotMax), t('hw.savedRes') + nextBoot());
+  const plugDimm = () => run(() => hwApi.addDimm(connId, uuid, dimmMib), t('hw.dimmAdded'));
   let numa = $state(1);
   $effect(() => { if (hw) numa = hw.numa_nodes; });
   const saveNuma = () => run(() => hwApi.setNuma(connId, uuid, numa), t('hw.savedRes') + nextBoot());
@@ -313,6 +319,23 @@
         <button class="btn ghost sm" disabled={!soundDirty || busy} onclick={() => (sound = hw.sound)}><RotateCcw size={14} /> {t('common.undo')}</button>
         <button class="btn primary sm" disabled={!soundDirty || busy} onclick={saveSound}><Save size={14} /> {t('common.save')}</button>
       </footer>
+    </section>
+
+    <section class="card">
+      <header><h3><MemoryStick size={16} /> {t('hw.hotplug')}</h3>{#if hw.mem_slots}<span class="chip">{hw.dimms.length} / {hw.mem_slots} · {fmtMem(hw.max_memory_mib * 1024)}</span>{/if}</header>
+      <div class="row">
+        <label>{t('hw.slots')}<input type="number" min="0" max="32" bind:value={slots} disabled={busy || running} /></label>
+        <label>{t('hw.maxMem')} (MiB)<input type="number" min="256" step="128" bind:value={hotMax} disabled={busy || running || !slots} /></label>
+        <button class="btn sm" disabled={busy || running || (slots === hw.mem_slots && (!slots || hotMax === hw.max_memory_mib))} onclick={saveHotplug}><Save size={14} /> {t('common.save')}</button>
+      </div>
+      {#if hw.mem_slots}
+        {#if hw.dimms.length}<small>{t('hw.dimmList', { l: hw.dimms.map((d) => fmtMem(d * 1024)).join(' · ') })}</small>{/if}
+        <div class="row">
+          <label>{t('hw.dimmSize')} (MiB)<input type="number" min="128" step="128" bind:value={dimmMib} disabled={busy} /></label>
+          <button class="btn primary sm" disabled={busy || hw.dimms.length >= hw.mem_slots} onclick={plugDimm}><Plus size={14} /> {t('hw.addDimm')}</button>
+        </div>
+      {/if}
+      <small>{t('hw.hotplugHint')}</small>
     </section>
 
     {#if running && hw.balloon_mib != null}

@@ -63,6 +63,8 @@ pub fn run() {
             hardware::set_disk_cache,
             hardware::set_firmware,
             hardware::set_balloon,
+            hardware::set_max_memory,
+            hardware::add_dimm,
             hardware::set_numa,
             hardware::set_vcpu_pins,
             hardware::clear_direct_kernel,

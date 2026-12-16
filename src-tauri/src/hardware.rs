@@ -57,6 +57,10 @@ pub struct Hardware {
     cpu_threads: u32,
     /// guest NUMA nodes (1 = none)
     numa_nodes: u32,
+    /// memory hot-plug: maximum memory (MiB, 0 = off), DIMM slots, and the DIMMs' sizes (MiB)
+    max_memory_mib: u64,
+    mem_slots: u32,
+    dimms: Vec<u64>,
     boot_menu: bool,
     disks: Vec<Disk>,
     nics: Vec<Nic>,
@@ -193,6 +197,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
                 dk.allocation_bytes = Some(bi.allocation);
             }
         }
+        let mem_hot = parse_mem_hotplug(&inactive);
         let mut balloon_mib = None;
         let pending_restart = d.is_active().unwrap_or(false) && {
             let live = d.get_xml_desc(0).map_err(e)?;
@@ -209,6 +214,9 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             shares: parse_shares(&inactive),
             video: parse_video(&inactive),
             cpu_threads: parse_threads(&inactive),
+            max_memory_mib: mem_hot.0,
+            mem_slots: mem_hot.1,
+            dimms: mem_hot.2,
             numa_nodes: roxmltree::Document::parse(&inactive).ok().map(|d| d.descendants().filter(|n| n.has_tag_name("cell") && n.parent().is_some_and(|p| p.has_tag_name("numa"))).count() as u32).filter(|n| *n > 0).unwrap_or(1),
             tpm: parse_tpm(&inactive),
             usb: parse_usb(&inactive),
@@ -989,6 +997,85 @@ pub fn apply_resources(root: &mut Element, vcpus: u32, memory_mib: u64) {
     }
 }
 
+/// (max memory MiB, slots, DIMM sizes MiB) from the persistent XML.
+fn parse_mem_hotplug(xml: &str) -> (u64, u32, Vec<u64>) {
+    let Ok(doc) = roxmltree::Document::parse(xml) else { return (0, 0, vec![]) };
+    let root = doc.root_element();
+    let max = root.children().find(|n| n.has_tag_name("maxMemory"));
+    let dimms = root
+        .descendants()
+        .filter(|n| n.has_tag_name("memory") && n.attribute("model") == Some("dimm"))
+        .filter_map(|m| m.descendants().find(|n| n.has_tag_name("size")).map(|n| to_mib(&n)))
+        .collect();
+    (max.map(|n| to_mib(&n)).unwrap_or(0), max.and_then(|m| m.attribute("slots")?.parse().ok()).unwrap_or(0), dimms)
+}
+
+/// Allow memory hot-plug: a maximum and a number of DIMM slots (0 slots = off).
+/// DIMMs live on a guest NUMA node, so one is created if the VM has none.
+pub fn apply_max_memory(root: &mut Element, slots: u32, max_mib: u64, vcpus: u32) -> CmdResult<()> {
+    if slots == 0 {
+        if root.children.iter().any(|c| matches!(c, XMLNode::Element(d) if d.name == "devices" && d.children.iter().any(|x| matches!(x, XMLNode::Element(m) if m.name == "memory")))) {
+            return Err("remove the DIMMs first".into());
+        }
+        root.children.retain(|c| !matches!(c, XMLNode::Element(e) if e.name == "maxMemory"));
+        return Ok(());
+    }
+    let mem = root.get_child("memory").and_then(|m| m.get_text()).and_then(|t| t.trim().parse::<u64>().ok()).unwrap_or(0) / 1024;
+    if slots > 32 || max_mib <= mem || max_mib % 128 != 0 {
+        return Err("invalid memory hot-plug limits".into());
+    }
+    root.children.retain(|c| !matches!(c, XMLNode::Element(e) if e.name == "maxMemory"));
+    let pos = root.children.iter().position(|c| matches!(c, XMLNode::Element(e) if e.name == "memory")).map(|i| i + 1).unwrap_or(root.children.len());
+    let mut m = elem("maxMemory", &[("slots", &slots.to_string()), ("unit", "KiB")], Some(&(max_mib * 1024).to_string()));
+    m.attributes.insert("unit".into(), "KiB".into());
+    root.children.insert(pos, XMLNode::Element(m));
+    // QEMU only accepts memory hot-plug with ACPI
+    if root.get_child("features").is_none() {
+        root.children.push(XMLNode::Element(elem("features", &[], None)));
+    }
+    let f = root.get_mut_child("features").unwrap();
+    if f.get_child("acpi").is_none() {
+        f.children.push(XMLNode::Element(elem("acpi", &[], None)));
+    }
+    apply_numa(root, numa_cells(root).max(1), vcpus)
+}
+
+fn dimm_xml(size_mib: u64) -> CmdResult<String> {
+    if size_mib < 128 || size_mib % 128 != 0 {
+        return Err("invalid DIMM size".into());
+    }
+    Ok(format!("<memory model='dimm'><target><size unit='MiB'>{size_mib}</size><node>0</node></target></memory>"))
+}
+
+#[tauri::command]
+pub async fn set_max_memory(state: State<'_, AppState>, conn_id: String, uuid: String, slots: u32, max_mib: u64) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        if d.is_active().unwrap_or(false) {
+            return Err("shut the VM down first to change the boot".into());
+        }
+        let mut root = load_tree(&d)?;
+        let vcpus = root.get_child("vcpu").and_then(|v| v.get_text()).and_then(|t| t.trim().parse().ok()).unwrap_or(1);
+        apply_max_memory(&mut root, slots, max_mib, vcpus)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
+/// Plug a DIMM in (live when running, and kept in the config).
+#[tauri::command]
+pub async fn add_dimm(state: State<'_, AppState>, conn_id: String, uuid: String, size_mib: u64) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        d.attach_device_flags(&dimm_xml(size_mib)?, affect(&d)).map(|_| ()).map_err(e)
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
 fn numa_cells(root: &Element) -> u32 {
     root.get_child("cpu").and_then(|c| c.get_child("numa")).map(|n| n.children.iter().filter(|c| matches!(c, XMLNode::Element(e) if e.name == "cell")).count() as u32).unwrap_or(0)
 }
@@ -1014,11 +1101,12 @@ pub fn apply_numa(root: &mut Element, nodes: u32, vcpus: u32) -> CmdResult<()> {
     if root.get_child("cpu").is_none() {
         root.children.push(XMLNode::Element(elem("cpu", &[("mode", "host-passthrough"), ("check", "none")], None)));
     }
-    let cpu = root.get_mut_child("cpu").unwrap();
-    remove_children(cpu, "numa");
-    if nodes == 1 {
+    remove_children(root.get_mut_child("cpu").unwrap(), "numa");
+    // a single cell is kept only when memory hot-plug needs it (DIMMs must sit on a NUMA node)
+    if nodes == 1 && root.get_child("maxMemory").is_none() {
         return Ok(());
     }
+    let cpu = root.get_mut_child("cpu").unwrap();
     let (per, mut numa) = (mem_mib / nodes as u64, elem("numa", &[], None));
     for i in 0..nodes {
         let (a, b) = (i * vcpus / nodes, (i + 1) * vcpus / nodes - 1);
@@ -1789,6 +1877,25 @@ mod tests {
         assert!(apply_numa(&mut root, 9, 4).is_err() && apply_numa(&mut root, 5, 4).is_err());
         apply_numa(&mut root, 1, 4).unwrap();
         assert!(!roundtrip(&root).contains("numa"));
+    }
+
+    #[test]
+    fn memory_hotplug_limits() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap();
+        apply_max_memory(&mut root, 4, 16384, 2).unwrap();
+        let out = roundtrip(&root);
+        assert_eq!(parse_mem_hotplug(&out).0, 16384, "{out}");
+        assert_eq!(parse_mem_hotplug(&out).1, 4);
+        assert_eq!(out.matches("<cell ").count(), 1, "{out}"); // DIMMs need a node
+        assert!(out.contains("<acpi"), "{out}");
+        // a single node survives the NUMA "none" choice while hot-plug is on
+        apply_numa(&mut root, 1, 2).unwrap();
+        assert_eq!(roundtrip(&root).matches("<cell ").count(), 1);
+        assert!(apply_max_memory(&mut root, 4, 100, 2).is_err() && apply_max_memory(&mut root, 99, 16384, 2).is_err());
+        apply_max_memory(&mut root, 0, 0, 2).unwrap();
+        assert!(!roundtrip(&root).contains("maxMemory"));
+        assert!(dimm_xml(256).unwrap().contains("<size unit='MiB'>256") && dimm_xml(100).is_err());
+        assert_eq!(parse_mem_hotplug("<domain><maxMemory slots='2' unit='MiB'>2048</maxMemory><devices><memory model='dimm'><target><size unit='MiB'>512</size></target></memory></devices></domain>"), (2048, 2, vec![512]));
     }
 
     #[test]

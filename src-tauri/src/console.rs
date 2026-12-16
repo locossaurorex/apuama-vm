@@ -90,6 +90,21 @@ fn ssh_target(uri: &str) -> Option<(String, Option<String>)> {
     }
 }
 
+/// "qemu+tcp://user@host:16509/system" or "qemu+tls://[::1]/system" -> Some("host") / Some("::1");
+/// the machine whose VNC/SPICE port the console connects to directly.
+fn tcp_host(uri: &str) -> Option<String> {
+    let (scheme, rest) = uri.split_once("://")?;
+    if !(scheme.ends_with("+tcp") || scheme.ends_with("+tls")) {
+        return None;
+    }
+    let authority = rest.split(['/', '?']).next()?.rsplit('@').next()?;
+    let host = match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next()?,
+        None => authority.split(':').next()?,
+    };
+    (!host.is_empty()).then(|| host.to_string())
+}
+
 /// Value of a libvirt URI query parameter (keyfile, known_hosts…).
 // shortcut: no percent-decoding; paths with spaces or '&' need it
 fn uri_param(uri: &str, key: &str) -> Option<String> {
@@ -215,7 +230,19 @@ async fn open_backend(conn: Arc<Connect>, uri: &str, uuid: &str, g: &Graphics) -
         return Ok((Box::new(r), Box::new(w)));
     }
 
-    let (target, ssh_port) = ssh_target(uri).ok_or("remote consoles are only supported over SSH connections")?;
+    if let Some(libvirt_host) = tcp_host(uri) {
+        // no tunnel on tcp/tls connections: reach the display port on the host itself. A display that
+        // listens on all addresses (parsed as 127.0.0.1) is reached through the libvirt host's address.
+        let port = g.port.ok_or("this VM's display does not listen on a TCP port (listen type='none'), which is not supported on remote hosts yet")?;
+        let host = if g.host == "127.0.0.1" { libvirt_host } else { g.host.clone() };
+        let s = tokio::time::timeout(Duration::from_secs(10), TcpStream::connect((host.as_str(), port)))
+            .await
+            .map_err(|_| format!("{} {host}:{port}: timed out (is the display listening on the network?)", g.kind))?
+            .map_err(|x| format!("{} {host}:{port}: {x}", g.kind))?;
+        let (r, w) = s.into_split();
+        return Ok((Box::new(r), Box::new(w)));
+    }
+    let (target, ssh_port) = ssh_target(uri).ok_or("remote consoles are only supported over SSH, TCP and TLS connections")?;
     let port = g.port.ok_or(
         "this VM's display does not listen on a TCP port (listen type='none'), which is not supported on remote hosts yet",
     )?;
@@ -348,6 +375,11 @@ mod tests {
         assert_eq!(ssh_target("qemu+ssh://root@h:2222/system"), Some(("root@h".into(), Some("2222".into()))));
         assert_eq!(ssh_target("qemu+libssh://u@h/system?keyfile=/k"), Some(("u@h".into(), None)));
         assert_eq!(ssh_target("qemu+tls://h/system"), None);
+        assert_eq!(tcp_host("qemu+tcp://h:16509/system").as_deref(), Some("h"));
+        assert_eq!(tcp_host("qemu+tls://u@h.example/system?no_verify=1").as_deref(), Some("h.example"));
+        assert_eq!(tcp_host("qemu+tcp://[fe80::1]:16509/system").as_deref(), Some("fe80::1"));
+        assert_eq!(tcp_host("qemu+ssh://u@h/system"), None);
+        assert_eq!(tcp_host("qemu:///system"), None);
         assert_eq!(ssh_target("qemu:///system"), None);
         let u = "qemu+libssh://u@h/system?keyfile=/k/id&known_hosts=/k/kh";
         assert_eq!(uri_param(u, "keyfile").as_deref(), Some("/k/id"));

@@ -7,7 +7,7 @@
 | **Connections** | Local (`qemu:///system`, `session`) and SSH | ✅ |
 | | SSH key, agent or password | ✅ |
 | | Saved connections, auto-reconnect | ✅ |
-| | TLS and TCP transports | 🟡 (type the URI in "custom"; consoles are only tunnelled over SSH; untested) |
+| | TLS and TCP transports | 🟡 (type the URI in "custom". TCP checked end to end against a throwaway libvirtd, console included; consoles connect straight to the display port, unencrypted. TLS shares that code but was never run: no certificates here) |
 | | Other hypervisors (Xen, LXC, VMware…) | ❌ (QEMU/KVM only) |
 | **Lifecycle** | Start, shut down, reboot, pause/resume, reset, force off | ✅ |
 | | Autostart | ✅ |

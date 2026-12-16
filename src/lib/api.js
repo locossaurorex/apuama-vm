@@ -55,6 +55,7 @@ export const hwApi = {
   setOnCrash: (connId, uuid, action) => invoke('set_on_crash', { connId, uuid, action }),
   setSmbios: (connId, uuid, smbios) => invoke('set_smbios', { connId, uuid, smbios }),
   clearDirectKernel: (connId, uuid) => invoke('clear_direct_kernel', { connId, uuid }),
+  setVcpuPins: (connId, uuid, pins) => invoke('set_vcpu_pins', { connId, uuid, pins }),
   setSound: (connId, uuid, model) => invoke('set_sound', { connId, uuid, model }),
   setTpm: (connId, uuid, enabled) => invoke('set_tpm', { connId, uuid, enabled }),
   setVideo: (connId, uuid, model) => invoke('set_video', { connId, uuid, model }),

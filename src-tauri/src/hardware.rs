@@ -68,6 +68,8 @@ pub struct Hardware {
     tpm: bool,
     /// optional devices present: tablet, rng, watchdog
     usb: String,
+    /// per-vCPU host CPU sets ("" = not pinned), one entry per vCPU
+    vcpu_pins: Vec<String>,
     /// kernel path when the VM boots a kernel directly (installer from a mirror)
     direct_kernel: Option<String>,
     smbios: Smbios,
@@ -207,6 +209,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             cpu_threads: parse_threads(&inactive),
             tpm: parse_tpm(&inactive),
             usb: parse_usb(&inactive),
+            vcpu_pins: parse_vcpu_pins(&inactive, vcpus),
             direct_kernel: parse_direct_kernel(&inactive),
             smbios: parse_smbios(&inactive),
             on_crash: parse_on_crash(&inactive),
@@ -626,21 +629,28 @@ fn parse_cpuset(xml: &str) -> String {
         .unwrap_or_default()
 }
 
+/// "0-3,8" is valid when every number is below `host_cpus` and ranges ascend; "" is valid.
+fn check_cpuset(set: &str, host_cpus: u32) -> CmdResult<()> {
+    if set.is_empty() {
+        return Ok(());
+    }
+    for part in set.split(',') {
+        let (a, b) = part.split_once('-').unwrap_or((part, part));
+        let (a, b): (u32, u32) = match (a.parse(), b.parse()) {
+            (Ok(a), Ok(b)) => (a, b),
+            _ => return Err("invalid CPU set".into()),
+        };
+        if a > b || b >= host_cpus {
+            return Err("invalid CPU set".into());
+        }
+    }
+    Ok(())
+}
+
 /// Pin all vCPUs to a set of host CPUs ("0-3,8"); an empty set removes the pinning.
 pub fn apply_cpuset(root: &mut Element, set: &str, host_cpus: u32) -> CmdResult<()> {
     let set = set.trim();
-    if !set.is_empty() {
-        for part in set.split(',') {
-            let (a, b) = part.split_once('-').unwrap_or((part, part));
-            let (a, b): (u32, u32) = match (a.parse(), b.parse()) {
-                (Ok(a), Ok(b)) => (a, b),
-                _ => return Err("invalid CPU set".into()),
-            };
-            if a > b || b >= host_cpus {
-                return Err("invalid CPU set".into());
-            }
-        }
-    }
+    check_cpuset(set, host_cpus)?;
     let v = root.get_mut_child("vcpu").ok_or("XML without <vcpu>")?;
     if set.is_empty() {
         v.attributes.remove("cpuset");
@@ -648,6 +658,60 @@ pub fn apply_cpuset(root: &mut Element, set: &str, host_cpus: u32) -> CmdResult<
         v.attributes.insert("cpuset".into(), set.into());
     }
     Ok(())
+}
+
+/// Per-vCPU pins from `<cputune><vcpupin>`: one entry per vCPU, "" when not pinned.
+fn parse_vcpu_pins(xml: &str, vcpus: u32) -> Vec<String> {
+    let mut out = vec![String::new(); vcpus as usize];
+    if let Ok(doc) = roxmltree::Document::parse(xml) {
+        for pin in doc.descendants().filter(|n| n.has_tag_name("vcpupin")) {
+            if let (Some(i), Some(set)) = (pin.attribute("vcpu").and_then(|v| v.parse::<usize>().ok()), pin.attribute("cpuset")) {
+                if i < out.len() {
+                    out[i] = set.to_string();
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Pin each vCPU to its own host CPU set (`pins[i]` for vCPU i, "" = free). Replaces the
+/// <vcpupin> entries and leaves the rest of <cputune> alone.
+pub fn apply_vcpu_pins(root: &mut Element, pins: &[String], host_cpus: u32) -> CmdResult<()> {
+    let vcpus: usize = root.get_child("vcpu").and_then(|v| v.get_text()).and_then(|t| t.trim().parse().ok()).unwrap_or(1);
+    if pins.len() != vcpus {
+        return Err("invalid CPU set: one entry per vCPU is needed".into());
+    }
+    for p in pins {
+        check_cpuset(p.trim(), host_cpus)?;
+    }
+    if root.get_child("cputune").is_none() {
+        // <cputune> goes after <vcpu>
+        let pos = root.children.iter().position(|c| matches!(c, XMLNode::Element(e) if e.name == "vcpu")).map(|i| i + 1).unwrap_or(root.children.len());
+        root.children.insert(pos, XMLNode::Element(elem("cputune", &[], None)));
+    }
+    let tune = root.get_mut_child("cputune").unwrap();
+    remove_children(tune, "vcpupin");
+    for (i, p) in pins.iter().enumerate().filter(|(_, p)| !p.trim().is_empty()) {
+        tune.children.insert(i.min(tune.children.len()), XMLNode::Element(elem("vcpupin", &[("vcpu", &i.to_string()), ("cpuset", p.trim())], None)));
+    }
+    if tune.children.is_empty() {
+        root.children.retain(|c| !matches!(c, XMLNode::Element(e) if e.name == "cputune"));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_vcpu_pins(state: State<'_, AppState>, conn_id: String, uuid: String, pins: Vec<String>) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        apply_vcpu_pins(&mut root, &pins, c.get_node_info().map_err(e)?.cpus)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
 }
 
 #[tauri::command]
@@ -1649,6 +1713,23 @@ mod tests {
         }
         apply_cpuset(&mut root, " ", 16).unwrap();
         assert_eq!(parse_cpuset(&roundtrip(&root)), "");
+    }
+
+    #[test]
+    fn per_vcpu_pins() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap(); // 2 vCPUs
+        let pins = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
+        apply_vcpu_pins(&mut root, &pins("2", "4-5"), 16).unwrap();
+        apply_vcpu_pins(&mut root, &pins("2", "4-5"), 16).unwrap();
+        let out = roundtrip(&root);
+        assert_eq!(parse_vcpu_pins(&out, 2), vec!["2", "4-5"], "{out}");
+        assert_eq!(out.matches("<cputune").count(), 1);
+        apply_vcpu_pins(&mut root, &pins("", "7"), 16).unwrap();
+        assert_eq!(parse_vcpu_pins(&roundtrip(&root), 2), vec!["", "7"]);
+        assert!(apply_vcpu_pins(&mut root, &pins("99", ""), 16).is_err());
+        assert!(apply_vcpu_pins(&mut root, &["1".to_string()], 16).is_err());
+        apply_vcpu_pins(&mut root, &pins("", ""), 16).unwrap();
+        assert!(!roundtrip(&root).contains("cputune"));
     }
 
     #[test]

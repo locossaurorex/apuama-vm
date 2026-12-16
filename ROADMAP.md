@@ -30,7 +30,8 @@
 | **Hardware** | CPU and memory, CPU mode | ✅ |
 | | CPU topology (threads per core) | ✅ |
 | | CPU pinning (all vCPUs to a host CPU set) | ✅ |
-| | Per-vCPU pinning, NUMA | ❌ |
+| | Per-vCPU pinning | ✅ |
+| | NUMA topology | ❌ |
 | | Live memory (balloon) | ✅ |
 | | vCPU hot-plug (online vCPU count) | ✅ |
 | | Memory hot-plug (DIMMs) | ❌ (balloon only) |

@@ -87,6 +87,10 @@
   $effect(() => { if (hw) smb = { ...hw.smbios }; });
   let smbDirty = $derived(hw && Object.keys(smb).some((k) => smb[k].trim() !== hw.smbios[k]));
   const saveSmbios = () => run(() => hwApi.setSmbios(connId, uuid, smb), t('hw.savedExtra'));
+  let pins = $state([]);
+  $effect(() => { if (hw) pins = [...hw.vcpu_pins]; });
+  let pinsDirty = $derived(hw && pins.some((p, i) => p.trim() !== hw.vcpu_pins[i]));
+  const savePins = () => run(() => hwApi.setVcpuPins(connId, uuid, pins.map((p) => p.trim())), t('hw.savedRes') + nextBoot());
   let cpuset = $state('');
   $effect(() => { if (hw) cpuset = hw.cpuset; });
   const saveCpuset = () => run(() => hwApi.setCpuset(connId, uuid, cpuset), t('hw.savedRes') + nextBoot());
@@ -242,6 +246,16 @@
         <div class="row"><input bind:value={cpuset} placeholder="0-3,8" disabled={busy} />
           <button class="btn sm" disabled={busy || cpuset.trim() === hw.cpuset} onclick={saveCpuset}><Save size={14} /> {t('common.save')}</button></div>
         <small>{t('hw.pinHint', { v: hw.host_cpus })}</small>
+      </div>
+      <div class="res modebox">
+        <div class="rhead"><Cpu size={15} /> {t('hw.pinEach')}</div>
+        <div class="pins">
+          {#each pins as _, i}
+            <label>vCPU {i}<input bind:value={pins[i]} placeholder={t('hw.pinAny')} disabled={busy} /></label>
+          {/each}
+        </div>
+        <div class="row"><button class="btn sm" disabled={busy || !pinsDirty} onclick={savePins}><Save size={14} /> {t('common.save')}</button></div>
+        <small>{t('hw.pinEachHint')}</small>
       </div>
       <footer>
         {#if running && resDirty}<span class="warn">{t('hw.nextBoot')}</span>{/if}
@@ -619,4 +633,6 @@
   .empty { color: var(--text-3); font-size: 13px; margin: 0; }
   .hbtns { display: flex; gap: 8px; }
   .smbios { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 220px; overflow: auto; }
+  .pins label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
 </style>

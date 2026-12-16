@@ -31,7 +31,7 @@
 | | CPU topology (threads per core) | ✅ |
 | | CPU pinning (all vCPUs to a host CPU set) | ✅ |
 | | Per-vCPU pinning | ✅ |
-| | NUMA topology | ❌ |
+| | NUMA topology | ✅ (even split of vCPUs and memory into guest nodes; no host-node binding) |
 | | Live memory (balloon) | ✅ |
 | | vCPU hot-plug (online vCPU count) | ✅ |
 | | Memory hot-plug (DIMMs) | ❌ (balloon only) |

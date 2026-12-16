@@ -56,6 +56,7 @@ export const hwApi = {
   setSmbios: (connId, uuid, smbios) => invoke('set_smbios', { connId, uuid, smbios }),
   clearDirectKernel: (connId, uuid) => invoke('clear_direct_kernel', { connId, uuid }),
   setVcpuPins: (connId, uuid, pins) => invoke('set_vcpu_pins', { connId, uuid, pins }),
+  setNuma: (connId, uuid, nodes) => invoke('set_numa', { connId, uuid, nodes }),
   setSound: (connId, uuid, model) => invoke('set_sound', { connId, uuid, model }),
   setTpm: (connId, uuid, enabled) => invoke('set_tpm', { connId, uuid, enabled }),
   setVideo: (connId, uuid, model) => invoke('set_video', { connId, uuid, model }),

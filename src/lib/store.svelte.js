@@ -154,6 +154,7 @@ export function friendlyError(msg) {
     [/^invalid iSCSI (server|target) name/i, 'err.iscsi'],
     [/^volumes of an iSCSI pool are its LUNs/i, 'err.iscsiVols'],
     [/^invalid host bridge name/i, 'err.hostBridge'],
+    [/^invalid NUMA node count/i, 'err.numa'],
     [/^the address must point to a file/i, 'err.bootUrl'],
     [/^invalid kernel (boot files|command line)/i, 'err.kernelBoot'],
     [/^the address must start with https|^invalid download address|^the address must point to/i, 'err.dlUrl'],

@@ -87,6 +87,9 @@
   $effect(() => { if (hw) smb = { ...hw.smbios }; });
   let smbDirty = $derived(hw && Object.keys(smb).some((k) => smb[k].trim() !== hw.smbios[k]));
   const saveSmbios = () => run(() => hwApi.setSmbios(connId, uuid, smb), t('hw.savedExtra'));
+  let numa = $state(1);
+  $effect(() => { if (hw) numa = hw.numa_nodes; });
+  const saveNuma = () => run(() => hwApi.setNuma(connId, uuid, numa), t('hw.savedRes') + nextBoot());
   let pins = $state([]);
   $effect(() => { if (hw) pins = [...hw.vcpu_pins]; });
   let pinsDirty = $derived(hw && pins.some((p, i) => p.trim() !== hw.vcpu_pins[i]));
@@ -234,6 +237,16 @@
         <small>{t('hw.threadsHint')}</small>
       </div>
       {#if hw.vcpus > 1}
+        <div class="res modebox">
+          <div class="rhead"><Cpu size={15} /> {t('hw.numa')}</div>
+          <div class="row">
+            <select aria-label={t('hw.numa')} bind:value={numa} disabled={busy}>
+              {#each [1, 2, 3, 4, 6, 8].filter((n) => n <= hw.vcpus) as n}<option value={n}>{n === 1 ? t('hw.numaNone') : n}</option>{/each}
+            </select>
+            <button class="btn sm" disabled={busy || numa === hw.numa_nodes} onclick={saveNuma}><Save size={14} /> {t('common.save')}</button>
+          </div>
+          <small>{t('hw.numaHint')}</small>
+        </div>
         <div class="res modebox">
           <div class="rhead"><Cpu size={15} /> {t('hw.online')} <span class="chip">{online} / {hw.vcpus}</span></div>
           <div class="row"><input type="range" aria-label={t('hw.online')} min="1" max={hw.vcpus} step="1" bind:value={online} disabled={busy} />

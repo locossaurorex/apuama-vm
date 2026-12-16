@@ -55,6 +55,8 @@ pub struct Hardware {
     cpu_mode: Option<String>,
     /// threads per core in the CPU topology (1 when none is set)
     cpu_threads: u32,
+    /// guest NUMA nodes (1 = none)
+    numa_nodes: u32,
     boot_menu: bool,
     disks: Vec<Disk>,
     nics: Vec<Nic>,
@@ -207,6 +209,7 @@ pub async fn get_hardware(state: State<'_, AppState>, conn_id: String, uuid: Str
             shares: parse_shares(&inactive),
             video: parse_video(&inactive),
             cpu_threads: parse_threads(&inactive),
+            numa_nodes: roxmltree::Document::parse(&inactive).ok().map(|d| d.descendants().filter(|n| n.has_tag_name("cell") && n.parent().is_some_and(|p| p.has_tag_name("numa"))).count() as u32).filter(|n| *n > 0).unwrap_or(1),
             tpm: parse_tpm(&inactive),
             usb: parse_usb(&inactive),
             vcpu_pins: parse_vcpu_pins(&inactive, vcpus),
@@ -980,6 +983,65 @@ pub fn apply_resources(root: &mut Element, vcpus: u32, memory_mib: u64) {
             t.attributes.insert("threads".into(), "1".into());
         }
     }
+    let nodes = numa_cells(root);
+    if nodes > 0 {
+        let _ = apply_numa(root, nodes.min(vcpus), vcpus);
+    }
+}
+
+fn numa_cells(root: &Element) -> u32 {
+    root.get_child("cpu").and_then(|c| c.get_child("numa")).map(|n| n.children.iter().filter(|c| matches!(c, XMLNode::Element(e) if e.name == "cell")).count() as u32).unwrap_or(0)
+}
+
+/// Split the vCPUs and the memory evenly over `nodes` guest NUMA nodes; 1 removes the layout.
+/// The cells must add up to the VM's maximum memory, so this is redone whenever it changes.
+pub fn apply_numa(root: &mut Element, nodes: u32, vcpus: u32) -> CmdResult<()> {
+    if nodes == 0 || nodes > 8 || nodes > vcpus {
+        return Err("invalid NUMA node count".into());
+    }
+    let mem_mib = {
+        let m = root.get_child("memory").ok_or("XML without <memory>")?;
+        let n: u64 = m.get_text().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+        match m.attributes.get("unit").map(String::as_str).unwrap_or("KiB") {
+            "GiB" => n * 1024,
+            "MiB" => n,
+            _ => n / 1024,
+        }
+    };
+    if nodes > 1 && mem_mib < 128 * nodes as u64 {
+        return Err("invalid NUMA node count".into());
+    }
+    if root.get_child("cpu").is_none() {
+        root.children.push(XMLNode::Element(elem("cpu", &[("mode", "host-passthrough"), ("check", "none")], None)));
+    }
+    let cpu = root.get_mut_child("cpu").unwrap();
+    remove_children(cpu, "numa");
+    if nodes == 1 {
+        return Ok(());
+    }
+    let (per, mut numa) = (mem_mib / nodes as u64, elem("numa", &[], None));
+    for i in 0..nodes {
+        let (a, b) = (i * vcpus / nodes, (i + 1) * vcpus / nodes - 1);
+        let mib = if i + 1 == nodes { mem_mib - per * (nodes as u64 - 1) } else { per };
+        let cpus = if a == b { a.to_string() } else { format!("{a}-{b}") };
+        numa.children.push(XMLNode::Element(elem("cell", &[("id", &i.to_string()), ("cpus", &cpus), ("memory", &(mib * 1024).to_string()), ("unit", "KiB")], None)));
+    }
+    cpu.children.push(XMLNode::Element(numa));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_numa(state: State<'_, AppState>, conn_id: String, uuid: String, nodes: u32) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let mut root = load_tree(&d)?;
+        let vcpus = root.get_child("vcpu").and_then(|v| v.get_text()).and_then(|t| t.trim().parse().ok()).unwrap_or(1);
+        apply_numa(&mut root, nodes, vcpus)?;
+        save_tree(&c, &root)
+    })
+    .await
+    .map_err(|x| x.to_string())?
 }
 
 /// "nbd://host:port/name" for a network disk source (display only).
@@ -1075,7 +1137,7 @@ pub fn apply_cpu_mode(root: &mut Element, mode: &str) -> CmdResult<()> {
             root.get_mut_child("cpu").unwrap()
         }
     };
-    cpu.children.retain(|c| matches!(c, XMLNode::Element(e) if e.name == "topology"));
+    cpu.children.retain(|c| matches!(c, XMLNode::Element(e) if e.name == "topology" || e.name == "numa"));
     cpu.attributes.clear();
     cpu.attributes.insert("mode".into(), mode.into());
     cpu.attributes.insert("check".into(), if mode == "host-model" { "partial" } else { "none" }.into());
@@ -1711,6 +1773,22 @@ mod tests {
         }
         apply_cpuset(&mut root, " ", 16).unwrap();
         assert_eq!(parse_cpuset(&roundtrip(&root)), "");
+    }
+
+    #[test]
+    fn numa_split() {
+        let mut root = Element::parse(XML.as_bytes()).unwrap(); // 2 vCPUs
+        apply_numa(&mut root, 2, 2).unwrap();
+        let out = roundtrip(&root);
+        assert_eq!(out.matches("<cell ").count(), 2, "{out}");
+        assert!(out.contains("cpus=\"0\"") && out.contains("cpus=\"1\""), "{out}");
+        // growing memory keeps the cells equal to the total
+        apply_resources(&mut root, 4, 2048);
+        let out = roundtrip(&root);
+        assert!(out.contains("cpus=\"0-1\"") && out.contains("cpus=\"2-3\"") && out.matches("memory=\"1048576\"").count() == 2, "{out}");
+        assert!(apply_numa(&mut root, 9, 4).is_err() && apply_numa(&mut root, 5, 4).is_err());
+        apply_numa(&mut root, 1, 4).unwrap();
+        assert!(!roundtrip(&root).contains("numa"));
     }
 
     #[test]

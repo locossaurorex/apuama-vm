@@ -361,7 +361,17 @@ pub async fn set_firmware(state: State<'_, AppState>, conn_id: String, uuid: Str
     .map_err(|x| x.to_string())?
 }
 
-const EXTRAS: [&str; 4] = ["tablet", "rng", "watchdog", "panic"];
+const EXTRAS: [&str; 6] = ["tablet", "keyboard", "mouse", "rng", "watchdog", "panic"];
+
+/// Extras that are an <input> of that type (keyboard and mouse only count on the USB bus: the
+/// PS/2 pair libvirt adds on its own is not ours to remove).
+fn is_input(kind: &str) -> bool {
+    matches!(kind, "tablet" | "keyboard" | "mouse")
+}
+
+fn input_matches(e: &Element, kind: &str) -> bool {
+    e.name == "input" && e.attributes.get("type").map(String::as_str) == Some(kind) && (kind == "tablet" || e.attributes.get("bus").map(String::as_str) == Some("usb"))
+}
 
 /// What the guest sees as its machine identity (SMBIOS "system" entries).
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -817,7 +827,7 @@ fn parse_extras(xml: &str) -> Vec<String> {
     let Ok(doc) = roxmltree::Document::parse(xml) else { return vec![] };
     let has = |k: &str| {
         doc.descendants().any(|n| match k {
-            "tablet" => n.has_tag_name("input") && n.attribute("type") == Some("tablet"),
+            "tablet" | "keyboard" | "mouse" => n.has_tag_name("input") && n.attribute("type") == Some(k) && (k == "tablet" || n.attribute("bus") == Some("usb")),
             other => n.has_tag_name(other),
         })
     };
@@ -831,15 +841,15 @@ pub fn apply_extra(root: &mut Element, kind: &str, on: bool) -> CmdResult<()> {
         return Err("unknown device".into());
     }
     let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
-    let tag = if kind == "tablet" { "input" } else { kind };
-    // for "tablet" only the tablet goes; other <input> devices (mouse, keyboard) stay
+    // only this kind of <input> goes; the other input devices stay
     devices.children.retain(|c| match c {
-        XMLNode::Element(e) if e.name == tag && (kind != "tablet" || e.attributes.get("type").map(String::as_str) == Some("tablet")) => false,
+        XMLNode::Element(e) if is_input(kind) => !input_matches(e, kind),
+        XMLNode::Element(e) => e.name != kind,
         _ => true,
     });
     if on {
         let dev = match kind {
-            "tablet" => elem("input", &[("type", "tablet"), ("bus", "usb")], None),
+            "tablet" | "keyboard" | "mouse" => elem("input", &[("type", kind), ("bus", "usb")], None),
             "watchdog" => elem("watchdog", &[("model", "i6300esb"), ("action", "reset")], None),
             "panic" => elem("panic", &[("model", "isa")], None),
             _ => {
@@ -2011,12 +2021,18 @@ mod tests {
             apply_extra(&mut root, k, true).unwrap(); // idempotent
         }
         let out = roundtrip(&root);
-        assert_eq!(parse_extras(&out), vec!["tablet", "rng", "watchdog", "panic"]);
+        assert_eq!(parse_extras(&out), vec!["tablet", "keyboard", "mouse", "rng", "watchdog", "panic"]);
         assert_eq!(out.matches("<rng").count(), 1);
         assert_eq!(out.matches("type=\"tablet\"").count(), 1);
         apply_extra(&mut root, "tablet", false).unwrap();
         apply_extra(&mut root, "watchdog", false).unwrap();
-        assert_eq!(parse_extras(&roundtrip(&root)), vec!["rng", "panic"]);
+        assert_eq!(parse_extras(&roundtrip(&root)), vec!["keyboard", "mouse", "rng", "panic"]);
+        // a PS/2 mouse added by libvirt is not the USB mouse: it stays when the USB one goes
+        let mut ps2 = Element::parse("<domain><devices><input type='mouse' bus='ps2'/></devices></domain>".as_bytes()).unwrap();
+        assert!(parse_extras(&roundtrip(&ps2)).is_empty());
+        apply_extra(&mut ps2, "mouse", true).unwrap();
+        apply_extra(&mut ps2, "mouse", false).unwrap();
+        assert!(roundtrip(&ps2).contains("ps2"));
         assert!(apply_extra(&mut root, "usb", true).is_err());
     }
 

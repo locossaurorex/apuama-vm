@@ -475,7 +475,7 @@ pub async fn list_domains(state: State<'_, AppState>, conn_id: String) -> CmdRes
             saved: st == "shutoff" && d.has_managed_save(0).unwrap_or(false),
         });
     }
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out.sort_by_key(|a| a.name.to_lowercase());
     Ok(out)
 }
 
@@ -506,9 +506,9 @@ fn node_used_mem(c: &Connect) -> Option<u64> {
 fn guest_used_mem(d: &Domain) -> Option<u64> {
     let stats = d.memory_stats(0).ok()?;
     let get = |tag: u32| stats.iter().find(|s| s.tag == tag).map(|s| s.val);
-    let avail = get(sys::VIR_DOMAIN_MEMORY_STAT_AVAILABLE as u32)?;
+    let avail = get(sys::VIR_DOMAIN_MEMORY_STAT_AVAILABLE)?;
     // "usable" ≈ guest MemAvailable (excludes reclaimable cache); older agents lack it
-    let free = get(sys::VIR_DOMAIN_MEMORY_STAT_USABLE as u32).or(get(sys::VIR_DOMAIN_MEMORY_STAT_UNUSED as u32))?;
+    let free = get(sys::VIR_DOMAIN_MEMORY_STAT_USABLE).or(get(sys::VIR_DOMAIN_MEMORY_STAT_UNUSED))?;
     Some(avail.saturating_sub(free))
 }
 

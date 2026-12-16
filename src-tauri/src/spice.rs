@@ -5,11 +5,13 @@
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+#[cfg(test)]
 pub const CHANNEL_MAIN: u8 = 1;
 pub const CHANNEL_USBREDIR: u8 = 9;
 
 pub const MSG_SET_ACK: u16 = 3;
 pub const MSG_PING: u16 = 4;
+#[cfg(test)]
 pub const MSG_MAIN_INIT: u16 = 103;
 pub const MSG_SPICEVMC_DATA: u16 = 101;
 
@@ -55,7 +57,7 @@ pub async fn link<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(r: &mut R, w: &mu
         return Err("SPICE: not a SPICE server".into());
     }
     let size = u32::from_le_bytes(rh[12..16].try_into().unwrap()) as usize;
-    if size < 4 + PUBKEY_BYTES || size > 64 << 10 {
+    if !(4 + PUBKEY_BYTES..=64 << 10).contains(&size) {
         return Err(format!("SPICE: bad link reply size {size}"));
     }
     let mut reply = vec![0u8; size];

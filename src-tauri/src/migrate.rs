@@ -50,7 +50,7 @@ fn disks(root: &Element) -> Vec<(String, String)> {
     devs.children
         .iter()
         .filter_map(|n| match n {
-            XMLNode::Element(d) if d.name == "disk" && d.attributes.get("device").map_or(true, |v| v == "disk") => {
+            XMLNode::Element(d) if d.name == "disk" && d.attributes.get("device").is_none_or(|v| v == "disk") => {
                 let src = d.get_child("source")?.attributes.get("file")?.clone();
                 Some((d.get_child("target")?.attributes.get("dev")?.clone(), src))
             }
@@ -84,7 +84,7 @@ fn adapt_xml(root: &mut Element, emulator: &str, new_paths: &HashMap<String, Str
         }
         // UEFI: firmware paths differ between distros, let the destination pick its own
         let efi = os.attributes.get("firmware").map(String::as_str) == Some("efi")
-            || os.get_child("loader").map_or(false, |l| l.attributes.get("type").map(String::as_str) == Some("pflash"));
+            || os.get_child("loader").is_some_and(|l| l.attributes.get("type").map(String::as_str) == Some("pflash"));
         if efi {
             os.attributes.insert("firmware".into(), "efi".into());
             drop_children(os, "loader");
@@ -115,7 +115,7 @@ fn vol_format(vol: &StorageVol) -> CmdResult<(String, bool)> {
     let doc = roxmltree::Document::parse(&x).map_err(|x| x.to_string())?;
     let fmt = doc
         .descendants()
-        .find(|n| n.has_tag_name("format") && n.parent().map_or(false, |p| p.has_tag_name("target")))
+        .find(|n| n.has_tag_name("format") && n.parent().is_some_and(|p| p.has_tag_name("target")))
         .and_then(|f| f.attribute("type"))
         .unwrap_or("raw")
         .to_string();

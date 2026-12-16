@@ -231,7 +231,7 @@ pub async fn list_volumes(state: State<'_, AppState>, conn_id: String, pool: Str
                 path,
             });
         }
-        out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        out.sort_by_key(|a| a.name.to_lowercase());
         Ok(out)
     })
     .await

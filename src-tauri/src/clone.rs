@@ -25,7 +25,7 @@ fn kids<'a>(el: &'a Element, name: &'a str) -> impl Iterator<Item = &'a Element>
 fn disks_to_copy(root: &Element) -> Vec<(String, String)> {
     let Some(devs) = root.get_child("devices") else { return vec![] };
     kids(devs, "disk")
-        .filter(|d| d.attributes.get("device").map_or(true, |v| v == "disk"))
+        .filter(|d| d.attributes.get("device").is_none_or(|v| v == "disk"))
         .filter(|d| d.get_child("readonly").is_none() && d.get_child("shareable").is_none())
         .filter_map(|d| {
             let src = d.get_child("source")?.attributes.get("file")?.clone();
@@ -67,7 +67,7 @@ fn vol_format(vol: &StorageVol) -> String {
         .ok()
         .and_then(|x| {
             let doc = roxmltree::Document::parse(&x).ok()?;
-            let f = doc.descendants().find(|n| n.has_tag_name("format") && n.parent().map_or(false, |p| p.has_tag_name("target")))?;
+            let f = doc.descendants().find(|n| n.has_tag_name("format") && n.parent().is_some_and(|p| p.has_tag_name("target")))?;
             f.attribute("type").map(String::from)
         })
         .unwrap_or_else(|| "raw".into())
@@ -80,13 +80,13 @@ pub async fn clone_vm(state: State<'_, AppState>, conn_id: String, uuid: String,
 }
 
 fn do_clone(c: &Connect, uuid: &str, name: &str) -> CmdResult<String> {
-    if !valid_name(&name) {
+    if !valid_name(name) {
         return Err("invalid name: use letters, digits, '.', '_' or '-' (max 64)".into());
     }
-    if Domain::lookup_by_name(&c, &name).is_ok() {
+    if Domain::lookup_by_name(c, name).is_ok() {
         return Err(format!("a VM named \"{name}\" already exists"));
     }
-    let d = lookup(&c, &uuid)?;
+    let d = lookup(c, uuid)?;
     if d.is_active().unwrap_or(false) {
         return Err("shut the VM down before cloning it".into());
     }
@@ -103,7 +103,7 @@ fn do_clone(c: &Connect, uuid: &str, name: &str) -> CmdResult<String> {
     let mut new_paths = HashMap::new();
     let copy = |created: &mut Vec<StorageVol>, new_paths: &mut HashMap<String, String>| -> CmdResult<()> {
         for (tgt, src) in &disks {
-            let vol = StorageVol::lookup_by_path(&c, src)
+            let vol = StorageVol::lookup_by_path(c, src)
                 .map_err(|err| format!("disk {tgt} ({src}) is not in a storage pool, so it can't be copied: {err}"))?;
             let pool = StoragePool::lookup_by_volume(&vol).map_err(e)?;
             let fmt = vol_format(&vol);
@@ -119,11 +119,11 @@ fn do_clone(c: &Connect, uuid: &str, name: &str) -> CmdResult<String> {
         Ok(())
     };
     let res = copy(&mut created, &mut new_paths).and_then(|_| {
-        clone_xml(&mut root, &name, &new_paths);
+        clone_xml(&mut root, name, &new_paths);
         let mut buf = Vec::new();
         root.write_with_config(&mut buf, xmltree::EmitterConfig::new().perform_indent(true).write_document_declaration(false))
             .map_err(|x| x.to_string())?;
-        let dom = Domain::define_xml(&c, &String::from_utf8_lossy(&buf)).map_err(e)?;
+        let dom = Domain::define_xml(c, &String::from_utf8_lossy(&buf)).map_err(e)?;
         dom.get_uuid_string().map_err(e)
     });
     if res.is_err() {

@@ -80,7 +80,7 @@ fn content_length(url: &str) -> CmdResult<u64> {
         .filter_map(|l| l.split_once(':'))
         .filter(|(k, _)| k.trim().eq_ignore_ascii_case("content-length"))
         .filter_map(|(_, v)| v.trim().parse().ok())
-        .last()
+        .next_back()
         .ok_or_else(|| "server did not report the file size".into())
 }
 

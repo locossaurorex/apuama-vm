@@ -361,8 +361,6 @@ pub struct Smbios {
     serial: String,
 }
 
-const SMBIOS_FIELDS: [&str; 4] = ["manufacturer", "product", "version", "serial"];
-
 fn parse_smbios(xml: &str) -> Smbios {
     let mut out = Smbios::default();
     let Ok(doc) = roxmltree::Document::parse(xml) else { return out };
@@ -1043,7 +1041,7 @@ fn parse_threads(xml: &str) -> u32 {
 
 /// Threads per core: one socket, `vcpus / threads` cores. 1 with no explicit topology leaves it alone.
 pub fn apply_threads(root: &mut Element, vcpus: u32, threads: u32) -> CmdResult<()> {
-    if threads == 0 || threads > 8 || vcpus % threads != 0 {
+    if threads == 0 || threads > 8 || !vcpus.is_multiple_of(threads) {
         return Err("the vCPU count must be a multiple of the threads per core".into());
     }
     if root.get_child("cpu").and_then(|c| c.get_child("topology")).is_none() && threads == 1 {
@@ -1261,7 +1259,7 @@ pub fn apply_add_share(root: &mut Element, share: &Share) -> CmdResult<()> {
     if share.tag.is_empty() || share.tag.len() > 36 || !share.tag.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
         return Err("invalid tag: use letters, digits, '.', '_' or '-' (max 36)".into());
     }
-    if parse_shares_tree(root).iter().any(|t| *t == share.tag) {
+    if parse_shares_tree(root).contains(&share.tag) {
         return Err(format!("a shared folder tagged \"{}\" already exists", share.tag));
     }
     if root.get_child("memoryBacking").is_none() {

@@ -72,7 +72,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="backdrop" onclick={(e) => e.target === e.currentTarget && toggle(false)}>
     <div class="pal" role="dialog" aria-modal="true" aria-label={t('pal.title')}>
-      <div class="q"><Search size={16} /><input bind:this={inputEl} bind:value={query} oninput={() => (idx = 0)} placeholder={t('pal.placeholder')} /></div>
+      <div class="q"><Search size={16} /><input aria-label={t('pal.title')} bind:this={inputEl} bind:value={query} oninput={() => (idx = 0)} placeholder={t('pal.placeholder')} /></div>
       <ul>
         {#each shown as i, n (i.key)}
           <li>

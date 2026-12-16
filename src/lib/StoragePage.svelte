@@ -132,7 +132,7 @@
       {#if newPool.kind === 'dir' || newPool.kind === 'nfs'}
         <label class="grow">{newPool.kind === 'nfs' ? t('st.nfsMount') : t('st.poolPath')}
           <div class="row"><input bind:value={newPool.path} placeholder={newPool.kind === 'nfs' ? '/mnt/nas' : '/srv/vms'} />
-            {#if local && newPool.kind !== 'nfs'}<button class="btn" onclick={browsePool}><FolderOpen size={15} /></button>{/if}</div>
+            {#if local && newPool.kind !== 'nfs'}<button class="btn" title={t('wiz.browse')} aria-label={t('wiz.browse')} onclick={browsePool}><FolderOpen size={15} /></button>{/if}</div>
         </label>
       {/if}
       <small>{t({ nfs: 'st.nfsHint', lvm: 'st.lvmHint', iscsi: 'st.iscsiHint', zfs: 'st.zfsHint' }[newPool.kind] ?? 'st.poolHint')}</small>

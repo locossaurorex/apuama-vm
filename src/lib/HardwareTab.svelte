@@ -206,12 +206,12 @@
       <div class="grid2">
         <div class="res">
           <div class="rhead"><Cpu size={15} /> {t('hw.vcpus')} <b>{vcpus}</b></div>
-          <input type="range" min="1" max={hw.host_cpus} bind:value={vcpus} />
+          <input type="range" aria-label={t('hw.vcpus')} min="1" max={hw.host_cpus} bind:value={vcpus} />
           <small>{t('hw.hostCpus', { n: hw.host_cpus })}</small>
         </div>
         <div class="res">
           <div class="rhead"><MemoryStick size={15} /> {t('vm.memory')} <b>{fmtMem(memMib * 1024)}</b></div>
-          <input type="range" min="512" max={maxMem} step="256" bind:value={memMib} />
+          <input type="range" aria-label={t('vm.memory')} min="512" max={maxMem} step="256" bind:value={memMib} />
           <small>{t('hw.hostMem', { v: fmtMem(hw.host_memory_mib * 1024) })}</small>
         </div>
       </div>
@@ -236,14 +236,14 @@
       {#if hw.vcpus > 1}
         <div class="res modebox">
           <div class="rhead"><Cpu size={15} /> {t('hw.online')} <span class="chip">{online} / {hw.vcpus}</span></div>
-          <div class="row"><input type="range" min="1" max={hw.vcpus} step="1" bind:value={online} disabled={busy} />
+          <div class="row"><input type="range" aria-label={t('hw.online')} min="1" max={hw.vcpus} step="1" bind:value={online} disabled={busy} />
             <button class="btn sm" disabled={busy || online === hw.vcpu_current} onclick={saveOnline}><Save size={14} /> {running ? t('hw.balloonApply') : t('common.save')}</button></div>
           <small>{t('hw.onlineHint')}</small>
         </div>
       {/if}
       <div class="res modebox">
         <div class="rhead"><Cpu size={15} /> {t('hw.pin')}</div>
-        <div class="row"><input bind:value={cpuset} placeholder="0-3,8" disabled={busy} />
+        <div class="row"><input aria-label={t('hw.pin')} bind:value={cpuset} placeholder="0-3,8" disabled={busy} />
           <button class="btn sm" disabled={busy || cpuset.trim() === hw.cpuset} onclick={saveCpuset}><Save size={14} /> {t('common.save')}</button></div>
         <small>{t('hw.pinHint', { v: hw.host_cpus })}</small>
       </div>
@@ -307,7 +307,7 @@
         <header><h3><Cpu size={16} /> {t('hw.balloon')}</h3>
           <span class="chip">{fmtMem(balloon * 1024)} / {fmtMem(hw.memory_mib * 1024)}</span>
         </header>
-        <input type="range" min={Math.min(256, hw.memory_mib)} max={hw.memory_mib} step="128" bind:value={balloon} disabled={busy} />
+        <input type="range" aria-label={t('hw.balloon')} min={Math.min(256, hw.memory_mib)} max={hw.memory_mib} step="128" bind:value={balloon} disabled={busy} />
         <small>{t('hw.balloonHint')}</small>
         <footer>
           <button class="btn primary sm" disabled={busy || balloon === hw.balloon_mib} onclick={saveBalloon}><Save size={14} /> {t('hw.balloonApply')}</button>
@@ -413,7 +413,7 @@
       <ol class="boot">
         {#each boot as b, i (b.key)}
           <li class:off={!b.on}>
-            <input type="checkbox" bind:checked={b.on} onchange={() => (bootDirty = true)} />
+            <input type="checkbox" aria-label={t(b.label)} bind:checked={b.on} onchange={() => (bootDirty = true)} />
             <span class="idx">{b.on ? boot.slice(0, i + 1).filter((x) => x.on).length : '–'}</span>
             <span class="ic">{#if b.kind === 'cdrom'}<Disc size={15} />{:else if b.kind === 'nic'}<Network size={15} />{:else}<HardDrive size={15} />{/if}</span>
             <div class="bl"><b>{t(b.label)}</b><span>{b.sub}</span></div>
@@ -560,7 +560,7 @@
         <div class="form">
           <label class="wide">{t('hw.shareFolder')}
             <div class="prow"><input bind:value={newShare.source} placeholder="/srv/data" />
-              {#if local}<button class="btn" onclick={pickFolder}><FolderOpen size={15} /></button>{/if}</div>
+              {#if local}<button class="btn" title={t('wiz.browse')} aria-label={t('wiz.browse')} onclick={pickFolder}><FolderOpen size={15} /></button>{/if}</div>
           </label>
           <label>{t('hw.shareTag')}<input bind:value={newShare.tag} placeholder="data" /></label>
           <div class="fbtn">

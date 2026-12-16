@@ -208,8 +208,8 @@
           <div class="dl">
             <span class="lbl">{t('wiz.fromUrl')}</span>
             <div class="pathrow">
-              <input bind:value={dlUrl} placeholder="https://mirror.example.org/distro.iso" disabled={!!dl} />
-              <input bind:value={dlSum} placeholder={t('wiz.sha256')} disabled={!!dl} class="sum" />
+              <input aria-label={t('wiz.fromUrl')} bind:value={dlUrl} placeholder="https://mirror.example.org/distro.iso" disabled={!!dl} />
+              <input aria-label={t('wiz.sha256')} bind:value={dlSum} placeholder={t('wiz.sha256')} disabled={!!dl} class="sum" />
               <button class="btn" disabled={!!dl || !pool || !dlUrl.trim()} onclick={downloadUrl}><Download size={15} /> {t('wiz.download')}</button>
             </div>
             <small>{t('wiz.urlHint')}</small>
@@ -247,18 +247,18 @@
         <h2>{t('wiz.resources')}</h2>
         <div class="res">
           <div class="rhead"><Cpu size={16} /> {t('wiz.processors')} <b>{vcpus} vCPU</b></div>
-          <input type="range" min="1" max={opts?.host_cpus ?? 16} bind:value={vcpus} />
+          <input type="range" aria-label={t('wiz.processors')} min="1" max={opts?.host_cpus ?? 16} bind:value={vcpus} />
           <small>{t('wiz.hostCpus', { n: opts?.host_cpus ?? '?' })}</small>
         </div>
         <div class="res">
           <div class="rhead"><MemoryStick size={16} /> {t('vm.memory')} <b>{fmtMem(memMib * 1024)}</b></div>
-          <input type="range" min="512" max={maxMem} step="512" bind:value={memMib} />
+          <input type="range" aria-label={t('vm.memory')} min="512" max={maxMem} step="512" bind:value={memMib} />
           <small>{t('wiz.recommended', { os: osLabel(profile), v: fmtMem(profile.mem * 1024), h: fmtMem((opts?.host_memory_mib ?? 0) * 1024) })}</small>
         </div>
         {#if source !== 'disk'}
           <div class="res">
             <div class="rhead"><HardDrive size={16} /> {t('wiz.disk')} <b>{diskGib} GiB</b></div>
-            <input type="range" min="8" max={Math.max(64, Math.min(1024, Math.floor((poolInfo?.available_bytes ?? 0) / 2 ** 30)))} bind:value={diskGib} />
+            <input type="range" aria-label={t('wiz.disk')} min="8" max={Math.max(64, Math.min(1024, Math.floor((poolInfo?.available_bytes ?? 0) / 2 ** 30)))} bind:value={diskGib} />
             <div class="row">
               <label class="field inline">{t('wiz.storagePool')}
                 <select bind:value={pool}>

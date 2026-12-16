@@ -323,14 +323,14 @@
 
     <section class="card">
       <header><h3><MemoryStick size={16} /> {t('hw.hotplug')}</h3>{#if hw.mem_slots}<span class="chip">{hw.dimms.length} / {hw.mem_slots} · {fmtMem(hw.max_memory_mib * 1024)}</span>{/if}</header>
-      <div class="row">
+      <div class="row hp">
         <label>{t('hw.slots')}<input type="number" min="0" max="32" bind:value={slots} disabled={busy || running} /></label>
         <label>{t('hw.maxMem')} (MiB)<input type="number" min="256" step="128" bind:value={hotMax} disabled={busy || running || !slots} /></label>
         <button class="btn sm" disabled={busy || running || (slots === hw.mem_slots && (!slots || hotMax === hw.max_memory_mib))} onclick={saveHotplug}><Save size={14} /> {t('common.save')}</button>
       </div>
       {#if hw.mem_slots}
         {#if hw.dimms.length}<small>{t('hw.dimmList', { l: hw.dimms.map((d) => fmtMem(d * 1024)).join(' · ') })}</small>{/if}
-        <div class="row">
+        <div class="row hp">
           <label>{t('hw.dimmSize')} (MiB)<input type="number" min="128" step="128" bind:value={dimmMib} disabled={busy} /></label>
           <button class="btn primary sm" disabled={busy || hw.dimms.length >= hw.mem_slots} onclick={plugDimm}><Plus size={14} /> {t('hw.addDimm')}</button>
         </div>
@@ -669,6 +669,8 @@
   .empty { color: var(--text-3); font-size: 13px; margin: 0; }
   .hbtns { display: flex; gap: 8px; }
   .smbios { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hp { align-items: flex-end; }
+  .hp label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
   .pins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 220px; overflow: auto; }
   .pins label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
 </style>

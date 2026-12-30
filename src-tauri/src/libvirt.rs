@@ -234,6 +234,12 @@ pub async fn host_info(state: State<'_, AppState>, conn_id: String) -> CmdResult
     })
 }
 
+/// A C array as a slice. libvirt hands back a null pointer for an empty array, which
+/// `slice::from_raw_parts` must never be given.
+pub(crate) unsafe fn c_slice<'a, T>(p: *const T, n: i32) -> &'a [T] {
+    if p.is_null() || n <= 0 { &[] } else { std::slice::from_raw_parts(p, n as usize) }
+}
+
 /// Cumulative disk/network byte counters of all running domains, in one libvirt call.
 /// The `virt` crate wraps virConnectGetAllDomainStats but never frees the records,
 /// which would leak on every 2 s poll, hence the direct FFI.
@@ -258,7 +264,7 @@ fn io_totals(c: &Connect) -> HashMap<String, [u64; 4]> {
             }
             let uuid = std::ffi::CStr::from_ptr(buf.as_ptr()).to_string_lossy().into_owned();
             let mut t = [0u64; 4];
-            for p in std::slice::from_raw_parts((*r).params, (*r).nparams as usize) {
+            for p in c_slice((*r).params, (*r).nparams) {
                 let key = std::ffi::CStr::from_ptr(p.field.as_ptr()).to_string_lossy();
                 let slot = if key.ends_with(".rd.bytes") && key.starts_with("block.") { 0 }
                     else if key.ends_with(".wr.bytes") && key.starts_with("block.") { 1 }
@@ -563,6 +569,14 @@ pub async fn define_xml(state: State<'_, AppState>, conn_id: String, xml: String
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn empty_c_array() {
+        unsafe {
+            assert!(super::c_slice::<u64>(std::ptr::null(), 0).is_empty());
+            assert_eq!(super::c_slice([7u8, 8].as_ptr(), 2), [7, 8]);
+        }
+    }
+
     #[test]
     fn libssh_rewrite() {
         let home = std::env::var("HOME").unwrap();

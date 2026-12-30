@@ -51,7 +51,7 @@ fn guest_params(d: &Domain, types: u32) -> Option<HashMap<String, Val>> {
             return None;
         }
         let mut out = HashMap::new();
-        for p in std::slice::from_raw_parts(params, n as usize) {
+        for p in crate::libvirt::c_slice(params, n) {
             let key = CStr::from_ptr(p.field.as_ptr()).to_string_lossy().into_owned();
             let v = match p.type_ as u32 {
                 sys::VIR_TYPED_PARAM_STRING if !p.value.s.is_null() => {

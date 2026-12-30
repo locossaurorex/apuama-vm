@@ -33,6 +33,12 @@ function saveUris(uris) {
   localStorage.setItem(SAVED_KEY, JSON.stringify([...new Set(uris)]));
 }
 
+/** Hosts in the order they were saved; ones not in the list go last. */
+export function inSavedOrder(hosts, uris) {
+  const pos = (h) => { const i = uris.indexOf(h.id); return i < 0 ? uris.length : i; };
+  return [...hosts].sort((a, b) => pos(a) - pos(b));
+}
+
 // errors that mean "SSH wants a password/passphrase", not "host down" or "unknown host key"
 const SSH_AUTH_RE = /Permission denied|authentication failed|wrong passphrase|No user interaction callback|failed to retrieve user response|Authentication callback not provided/i;
 const HOST_KEY_RE = /Host key verification failed|host key .* was not accepted/i;
@@ -42,8 +48,9 @@ export async function addConnection(uri, save = true) {
   for (;;) {
     try {
       const h = await api.connect(uri, password);
-      if (!app.hosts.find((x) => x.id === h.id)) app.hosts.push(h);
       if (save) saveUris([...savedUris(), h.id]);
+      // saved hosts connect in parallel at startup: without this the list follows whoever answers first
+      if (!app.hosts.find((x) => x.id === h.id)) app.hosts = inSavedOrder([...app.hosts, h], savedUris());
       await refresh(h.id);
       return true;
     } catch (e) {

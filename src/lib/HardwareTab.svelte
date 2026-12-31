@@ -79,7 +79,10 @@
   const nextBoot = () => (running ? t('hw.nextBootSuffix') : '');
   const saveRes = () => run(() => hwApi.setResources(connId, uuid, { vcpus, memory_mib: memMib, cpu_mode: cpuMode !== (hw.cpu_mode ?? 'host-passthrough') ? cpuMode : null, threads: effThreads !== hw.cpu_threads || (effThreads > 1 && vcpus !== hw.vcpus) ? effThreads : null }), t('hw.savedRes') + nextBoot());
   const saveVideo = () => run(() => hwApi.setVideo(connId, uuid, video), t('hw.savedVideo') + nextBoot());
-  const toggleExtra = (k, on) => run(() => hwApi.setExtra(connId, uuid, k, on), t('hw.savedExtra') + nextBoot());
+  async function toggleExtra(k, box) {
+    await run(() => hwApi.setExtra(connId, uuid, k, box.checked), t('hw.savedExtra') + nextBoot());
+    box.checked = hw.extras.includes(k); // a refused change must not stay ticked
+  }
   let online = $state(1);
   $effect(() => { if (hw) online = hw.vcpu_current; });
   const saveOnline = () => run(() => hwApi.setVcpuCurrent(connId, uuid, online), t('hw.onlineSaved'));
@@ -416,9 +419,9 @@
 
     <section class="card">
       <header><h3><Cpu size={16} /> {t('hw.extras')}</h3></header>
-      {#each [['tablet', 'hw.xTablet'], ['keyboard', 'hw.xKeyboard'], ['mouse', 'hw.xMouse'], ['rng', 'hw.xRng'], ['watchdog', 'hw.xWatchdog'], ['panic', 'hw.xPanic']] as [k, label]}
+      {#each [['tablet', 'hw.xTablet'], ['keyboard', 'hw.xKeyboard'], ['mouse', 'hw.xMouse'], ['rng', 'hw.xRng'], ['watchdog', 'hw.xWatchdog'], ['panic', 'hw.xPanic'], ['guest-agent', 'hw.xGuestAgent'], ['spice-agent', 'hw.xSpiceAgent']] as [k, label]}
         <label class="tg xrow">
-          <input type="checkbox" checked={hw.extras.includes(k)} disabled={busy} onchange={(e) => toggleExtra(k, e.currentTarget.checked)} /><span class="sw"></span>
+          <input type="checkbox" checked={hw.extras.includes(k)} disabled={busy} onchange={(e) => toggleExtra(k, e.currentTarget)} /><span class="sw"></span>
           <div><b>{t(label)}</b><small>{t(label + 'Hint')}</small></div>
         </label>
       {/each}

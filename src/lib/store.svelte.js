@@ -177,6 +177,7 @@ export function friendlyError(msg) {
     [/memory hotplug is not enabled/i, 'err.hotplugOff'],
     [/^invalid NUMA node count/i, 'err.numa'],
     [/^invalid Hyper-V flags/i, 'err.hyperv'],
+    [/^the SPICE agent channel needs/i, 'err.spiceAgent'],
     [/^the address must point to a file/i, 'err.bootUrl'],
     [/^invalid kernel (boot files|command line)/i, 'err.kernelBoot'],
     [/^the address must start with https|^invalid download address|^the address must point to/i, 'err.dlUrl'],

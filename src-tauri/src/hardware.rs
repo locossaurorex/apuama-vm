@@ -302,7 +302,7 @@ pub fn apply_sound(root: &mut Element, model: &str) -> CmdResult<()> {
         return Err("invalid sound model".into());
     }
     let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
-    let spice = devices.children.iter().any(|c| matches!(c, XMLNode::Element(g) if g.name == "graphics" && g.attributes.get("type").map(String::as_str) == Some("spice")));
+    let spice = has_spice(devices);
     remove_children(devices, "sound");
     if model.is_empty() {
         remove_children(devices, "audio");
@@ -361,7 +361,24 @@ pub async fn set_firmware(state: State<'_, AppState>, conn_id: String, uuid: Str
     .map_err(|x| x.to_string())?
 }
 
-const EXTRAS: [&str; 6] = ["tablet", "keyboard", "mouse", "rng", "watchdog", "panic"];
+const EXTRAS: [&str; 8] = ["tablet", "keyboard", "mouse", "rng", "watchdog", "panic", "guest-agent", "spice-agent"];
+
+/// The virtio port name of the extras that are channels between the host and an agent in the guest.
+fn channel_name(kind: &str) -> Option<&'static str> {
+    match kind {
+        "guest-agent" => Some("org.qemu.guest_agent.0"),
+        "spice-agent" => Some("com.redhat.spice.0"),
+        _ => None,
+    }
+}
+
+fn is_channel(e: &Element, name: &str) -> bool {
+    e.name == "channel" && e.get_child("target").and_then(|t| t.attributes.get("name")).map(String::as_str) == Some(name)
+}
+
+fn has_spice(devices: &Element) -> bool {
+    devices.children.iter().any(|c| matches!(c, XMLNode::Element(g) if g.name == "graphics" && g.attributes.get("type").map(String::as_str) == Some("spice")))
+}
 
 /// Extras that are an <input> of that type (keyboard and mouse only count on the USB bus: the
 /// PS/2 pair libvirt adds on its own is not ours to remove).
@@ -828,22 +845,30 @@ fn parse_extras(xml: &str) -> Vec<String> {
     let has = |k: &str| {
         doc.descendants().any(|n| match k {
             "tablet" | "keyboard" | "mouse" => n.has_tag_name("input") && n.attribute("type") == Some(k) && (k == "tablet" || n.attribute("bus") == Some("usb")),
-            other => n.has_tag_name(other),
+            other => match channel_name(other) {
+                Some(name) => n.has_tag_name("channel") && n.children().any(|t| t.has_tag_name("target") && t.attribute("name") == Some(name)),
+                None => n.has_tag_name(other),
+            },
         })
     };
     EXTRAS.iter().filter(|k| has(k)).map(|k| k.to_string()).collect()
 }
 
 /// Add or remove one optional device: a USB tablet (absolute mouse), the VirtIO random
-/// number generator, or an i6300esb watchdog that resets the VM when the guest hangs.
+/// number generator, an i6300esb watchdog that resets the VM when the guest hangs, or the
+/// channel an agent inside the guest talks through.
 pub fn apply_extra(root: &mut Element, kind: &str, on: bool) -> CmdResult<()> {
     if !EXTRAS.contains(&kind) {
         return Err("unknown device".into());
     }
     let devices = root.get_mut_child("devices").ok_or("XML without <devices>")?;
-    // only this kind of <input> goes; the other input devices stay
+    if on && kind == "spice-agent" && !has_spice(devices) {
+        return Err("the SPICE agent channel needs a SPICE display".into()); // the VM would not start
+    }
+    // only this kind of <input> or <channel> goes; the others stay
     devices.children.retain(|c| match c {
         XMLNode::Element(e) if is_input(kind) => !input_matches(e, kind),
+        XMLNode::Element(e) if channel_name(kind).is_some_and(|n| is_channel(e, n)) => false,
         XMLNode::Element(e) => e.name != kind,
         _ => true,
     });
@@ -852,6 +877,11 @@ pub fn apply_extra(root: &mut Element, kind: &str, on: bool) -> CmdResult<()> {
             "tablet" | "keyboard" | "mouse" => elem("input", &[("type", kind), ("bus", "usb")], None),
             "watchdog" => elem("watchdog", &[("model", "i6300esb"), ("action", "reset")], None),
             "panic" => elem("panic", &[("model", "isa")], None),
+            "guest-agent" | "spice-agent" => {
+                let mut ch = elem("channel", &[("type", if kind == "spice-agent" { "spicevmc" } else { "unix" })], None);
+                ch.children.push(XMLNode::Element(elem("target", &[("type", "virtio"), ("name", channel_name(kind).unwrap_or_default())], None)));
+                ch
+            }
             _ => {
                 let mut r = elem("rng", &[("model", "virtio")], None);
                 r.children.push(XMLNode::Element(elem("backend", &[("model", "random")], Some("/dev/urandom"))));
@@ -2016,17 +2046,21 @@ mod tests {
     #[test]
     fn extra_devices() {
         let mut root = Element::parse(XML.as_bytes()).unwrap();
+        assert!(apply_extra(&mut root, "spice-agent", true).is_err(), "no SPICE display");
+        root.get_mut_child("devices").unwrap().children.push(XMLNode::Element(elem("graphics", &[("type", "spice")], None)));
         for k in EXTRAS {
             apply_extra(&mut root, k, true).unwrap();
             apply_extra(&mut root, k, true).unwrap(); // idempotent
         }
         let out = roundtrip(&root);
-        assert_eq!(parse_extras(&out), vec!["tablet", "keyboard", "mouse", "rng", "watchdog", "panic"]);
+        assert_eq!(parse_extras(&out), EXTRAS);
+        assert_eq!(out.matches("<channel").count(), 2);
         assert_eq!(out.matches("<rng").count(), 1);
         assert_eq!(out.matches("type=\"tablet\"").count(), 1);
         apply_extra(&mut root, "tablet", false).unwrap();
         apply_extra(&mut root, "watchdog", false).unwrap();
-        assert_eq!(parse_extras(&roundtrip(&root)), vec!["keyboard", "mouse", "rng", "panic"]);
+        apply_extra(&mut root, "guest-agent", false).unwrap();
+        assert_eq!(parse_extras(&roundtrip(&root)), vec!["keyboard", "mouse", "rng", "panic", "spice-agent"]);
         // a PS/2 mouse added by libvirt is not the USB mouse: it stays when the USB one goes
         let mut ps2 = Element::parse("<domain><devices><input type='mouse' bus='ps2'/></devices></domain>".as_bytes()).unwrap();
         assert!(parse_extras(&roundtrip(&ps2)).is_empty());

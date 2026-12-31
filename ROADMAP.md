@@ -54,7 +54,8 @@
 | | virtio-scsi controller for SCSI disks | ✅ (added automatically; checked with libvirt, not through the app) |
 | | Crash notifier (pvpanic) and what to do on a crash | ✅ |
 | | Keyboard and mouse devices | ✅ (USB) |
-| | Smartcard, channels | ❌ (smartcard: this QEMU lacks support, so not offered) |
+| | Channels: guest agent, SPICE agent | ✅ |
+| | Smartcard | ❌ (this QEMU lacks support, so not offered) |
 | | Guest clock (UTC / local time) | ✅ |
 | | Hyper-V enlightenments toggle | ✅ |
 | | SMBIOS machine identity (manufacturer, product, version, serial) | ✅ |

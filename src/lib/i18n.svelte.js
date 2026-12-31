@@ -62,6 +62,7 @@ const en = {
   'media.image': 'Image',
   // console
   'con.idle': 'Disconnected', 'con.connecting': 'Connecting…', 'con.connected': 'Connected', 'con.error': 'Error',
+  'con.clip': 'Share clipboard', 'con.clipOn': 'Clipboard sharing is on', 'con.clipOff': 'Clipboard sharing is off', 'con.clipHint': 'Copied text goes both ways, and the guest can read the text you copied here. Needs spice-vdagent running in the guest',
   'con.fit': 'Fit resolution', 'con.fitHint': 'Ask the guest SPICE agent to match the window size', 'con.reconnect': 'Reconnect', 'con.sendKeys': 'Send keys', 'usb.title': 'USB devices of this computer', 'usb.noChannels': 'This VM has no USB redirection channels yet.', 'usb.addChannels': 'Add USB channels', 'usb.channelsAdded': 'USB channels added.', 'usb.channelsNextBoot': 'USB channels added. They are available after the VM restarts.', 'usb.hint': 'A checked device leaves this computer and is plugged into the VM until unchecked or the console closes.', 'con.screenshot': 'Save screenshot', 'con.shotSaved': 'Screenshot saved to {p}', 'con.mute': 'Mute guest audio', 'con.unmute': 'Unmute guest audio',
   'con.off': 'The VM is shut off.', 'con.vncLost': 'VNC connection lost', 'con.vncPassword': 'VNC password',
   'con.password': 'Password', 'con.connect': 'Connect',
@@ -313,6 +314,7 @@ const pt = {
   'media.remoteTitle': 'Inserir mídia', 'media.remoteMsg': 'Conexão remota: informe o caminho do arquivo no servidor.', 'media.path': 'Caminho',
   'media.image': 'Imagem',
   'con.idle': 'Desconectado', 'con.connecting': 'Conectando…', 'con.connected': 'Conectado', 'con.error': 'Erro',
+  'con.clip': 'Compartilhar área de transferência', 'con.clipOn': 'Área de transferência compartilhada', 'con.clipOff': 'Área de transferência não compartilhada', 'con.clipHint': 'O texto copiado vale nos dois lados, e a VM pode ler o que você copiou aqui. Precisa do spice-vdagent rodando na VM',
   'con.fit': 'Ajustar resolução', 'con.fitHint': 'Pede ao agente SPICE do convidado para ajustar a resolução à janela', 'con.reconnect': 'Reconectar', 'con.sendKeys': 'Enviar teclas', 'usb.title': 'Dispositivos USB deste computador', 'usb.noChannels': 'Esta VM ainda não tem canais de redirecionamento USB.', 'usb.addChannels': 'Adicionar canais USB', 'usb.channelsAdded': 'Canais USB adicionados.', 'usb.channelsNextBoot': 'Canais USB adicionados. Ficam disponíveis depois de reiniciar a VM.', 'usb.hint': 'O dispositivo marcado sai deste computador e é conectado à VM até ser desmarcado ou o console fechar.', 'con.screenshot': 'Salvar captura de tela', 'con.shotSaved': 'Captura salva em {p}', 'con.mute': 'Silenciar áudio do convidado', 'con.unmute': 'Ativar áudio do convidado',
   'con.off': 'A VM está desligada.', 'con.vncLost': 'Conexão VNC perdida', 'con.vncPassword': 'Senha VNC',
   'con.password': 'Senha', 'con.connect': 'Conectar',

@@ -240,6 +240,7 @@ SpiceMainConn.prototype.process_channel_message = function(msg)
            never complete, never error, and their progress bars would sit
            on screen forever. */
         this.agent_msg_queue = [];
+        this.agent_partial = null;
         this.file_xfer_read_queue = [];
         for (var task_id in this.file_xfer_tasks)
             this.file_xfer_completed(this.file_xfer_tasks[task_id],
@@ -249,7 +250,9 @@ SpiceMainConn.prototype.process_channel_message = function(msg)
 
     if (msg.type == Constants.SPICE_MSG_MAIN_AGENT_DATA)
     {
-        var agent_data = new Messages.SpiceMsgMainAgentData(msg.data);
+        var agent_data = this.assemble_agent_data(msg.data);
+        if (! agent_data)
+            return true;
         if (agent_data.type == Constants.VD_AGENT_ANNOUNCE_CAPABILITIES)
         {
             var agent_caps = new Messages.VDAgentAnnounceCapabilities(agent_data.data);
@@ -378,6 +381,33 @@ SpiceMainConn.prototype.stop = function(msg)
         for (var e in this.extra_channels)
             this.extra_channels[e].cleanup();
     this.extra_channels = undefined;
+}
+
+/* Apuama: an agent message longer than VD_AGENT_MAX_DATA_SIZE arrives split over
+   several main channel messages, and only the first one carries the header.
+   Returns the whole message once its last piece is in, null until then. */
+var MAX_AGENT_MESSAGE = 16 * 1024 * 1024; // the guest picks the size: do not let it fill our memory
+SpiceMainConn.prototype.assemble_agent_data = function(data)
+{
+    var m = this.agent_partial;
+    if (! m)
+    {
+        m = new Messages.SpiceMsgMainAgentData(data);
+        data = m.data || new ArrayBuffer(0);
+        m.chunks = [];
+        m.missing = m.size;
+    }
+    if (m.size <= MAX_AGENT_MESSAGE)
+        m.chunks.push(new Uint8Array(data));
+    m.missing -= data.byteLength;
+    this.agent_partial = m.missing > 0 ? m : null;
+    if (m.missing > 0 || m.size > MAX_AGENT_MESSAGE)
+        return null;
+
+    var whole = new Uint8Array(m.chunks.reduce((n, c) => n + c.length, 0)), at = 0;
+    m.chunks.forEach((c) => { whole.set(c, at); at += c.length; });
+    m.data = whole.buffer;
+    return m;
 }
 
 SpiceMainConn.prototype.send_agent_message_queue = function(message)
@@ -625,6 +655,7 @@ SpiceMainConn.prototype.send_clipboard_grab = function()
 SpiceMainConn.prototype.connect_agent = function()
 {
     this.agent_connected = true;
+    this.agent_partial = null;
 
     var agent_start = new Messages.SpiceMsgcMainAgentStart(~0);
     var mr = new Messages.SpiceMiniData();

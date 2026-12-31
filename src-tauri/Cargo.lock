@@ -52,6 +52,7 @@ name = "apuama-vm"
 version = "0.13.0"
 dependencies = [
  "futures-util",
+ "gtk",
  "libc",
  "libloading 0.8.9",
  "rand",

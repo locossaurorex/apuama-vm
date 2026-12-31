@@ -114,6 +114,11 @@ export const serialApi = {
   add: (connId, uuid) => invoke('add_serial', { connId, uuid }),
 };
 
+export const clipboardApi = {
+  readText: () => invoke('clipboard_read'),
+  writeText: (text) => invoke('clipboard_write', { text }),
+};
+
 export const usbApi = {
   listLocal: () => invoke('usb_list_local'),
   redirect: (connId, uuid, session, bus, addr) => invoke('usb_redirect', { connId, uuid, session, bus, addr }),

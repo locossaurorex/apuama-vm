@@ -18,7 +18,7 @@
 | | Serial console (terminal) | ✅ |
 | | USB redirection over SPICE | ✅ |
 | | VM screenshot | ✅ |
-| | Shared clipboard | ❌ (not verified) |
+| | Shared clipboard (text, SPICE with spice-vdagent in the guest) | ✅ (not over VNC) |
 | **New VM wizard** | Install from ISO, import existing disk | ✅ |
 | | Per-OS defaults (Windows 11 TPM + Secure Boot, VirtIO) | ✅ |
 | | ISO download with SHA-256 check | ✅ (virt-manager lacks it) |

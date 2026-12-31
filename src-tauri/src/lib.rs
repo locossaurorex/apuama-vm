@@ -1,3 +1,4 @@
+mod clipboard;
 mod clone;
 mod console;
 mod create;
@@ -36,6 +37,8 @@ pub fn run() {
             libvirt::define_xml,
             migrate::migrate_vm,
             clone::clone_vm,
+            clipboard::clipboard_read,
+            clipboard::clipboard_write,
             console::open_console,
             serial::open_serial,
             serial::add_serial,

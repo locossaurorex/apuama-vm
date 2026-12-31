@@ -4,10 +4,11 @@
   import { untrack } from 'svelte';
   import RFB from '@novnc/novnc';
   import { SpiceMainConn, sendCtrlAltDel } from '../vendor/spice-html5/main.js';
-  import { Maximize, Keyboard, RefreshCw, Expand, Volume2, VolumeX, Camera, Usb } from '@lucide/svelte';
+  import { Maximize, Keyboard, RefreshCw, Expand, Volume2, VolumeX, Camera, Usb, ClipboardCopy, ClipboardX } from '@lucide/svelte';
   import { save as saveDialog } from '@tauri-apps/plugin-dialog';
-  import { api, usbApi } from './api.js';
+  import { api, clipboardApi, usbApi } from './api.js';
   import { toast, friendlyError } from './store.svelte.js';
+  import { shareClipboard } from './spiceClipboard.js';
   import MediaCard from './MediaCard.svelte';
   let { connId, dom } = $props();
 
@@ -19,6 +20,13 @@
   let status = $state('idle'); // idle | connecting | connected | error
   let error = $state('');
   let fitGuest = $state(true); // SPICE: ask guest agent to match window size
+  let clip = $state(localStorage.getItem('apuama.clipboard') !== '0'); // SPICE: share the clipboard with the guest
+  let offerClipboard = () => {};
+  function toggleClip() {
+    clip = !clip;
+    localStorage.setItem('apuama.clipboard', clip ? '1' : '0');
+    offerClipboard();
+  }
   let muted = $state(localStorage.getItem('apuama.muted') === '1');
   function toggleMute() {
     muted = !muted;
@@ -78,6 +86,7 @@
       onagent: () => requestGuestResize(),
     });
     client = { kind: 'spice', obj: sc };
+    offerClipboard = shareClipboard(sc, () => clip, clipboardApi);
 
     // spice-html5 draws canvases at the guest's native size: scale them to fit.
     const ro = new ResizeObserver(() => { fitScale(); scheduleGuestResize(); });
@@ -124,6 +133,7 @@
     observers = [];
     const c = client;
     client = null;
+    offerClipboard = () => {};
     if (c?.kind === 'vnc') c.obj.disconnect();
     if (c?.kind === 'spice') { try { c.obj.stop(); } catch {} }
     if (screen) { screen.replaceChildren(); screen.removeAttribute('style'); }
@@ -224,6 +234,7 @@
   });
 </script>
 
+<svelte:window onfocus={() => offerClipboard()} />
 <div class="console">
   <div class="bar">
     <span class="st {status}">
@@ -236,6 +247,9 @@
         <input type="checkbox" bind:checked={fitGuest} onchange={() => { fitScale(); requestGuestResize(); }} />
         <Expand size={14} /> {t('con.fit')}
       </label>
+      <button class="btn ghost sm" onclick={toggleClip} aria-pressed={clip} title={`${t(clip ? 'con.clipOn' : 'con.clipOff')}. ${t('con.clipHint')}`} aria-label={t('con.clip')}>
+        {#if clip}<ClipboardCopy size={14} />{:else}<ClipboardX size={14} />{/if}
+      </button>
     {/if}
     {#if kind === 'spice'}
       <button class="btn ghost sm" onclick={toggleMute} title={t(muted ? 'con.unmute' : 'con.mute')} aria-label={t(muted ? 'con.unmute' : 'con.mute')}>
@@ -278,7 +292,7 @@
     <button class="btn ghost sm" disabled={!live || shooting} onclick={screenshot} title={t('con.screenshot')} aria-label={t('con.screenshot')}><Camera size={14} /></button>
     <button class="btn ghost sm" onclick={() => wrap.requestFullscreen()}><Maximize size={14} /></button>
   </div>
-  <div class="wrap" class:spice={kind === 'spice'} bind:this={wrap}>
+  <div class="wrap" class:spice={kind === 'spice'} bind:this={wrap} onpointerenter={() => offerClipboard()} role="presentation">
     <div class="screen" id={screenId} bind:this={screen} onplaycapture={muteOnPlay}></div>
     {#if dom.state === 'shutoff'}
       <div class="msg">{t('con.off')}</div>

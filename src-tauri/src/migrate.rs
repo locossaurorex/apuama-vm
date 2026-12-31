@@ -45,14 +45,16 @@ fn drop_children(el: &mut Element, name: &str) {
 }
 
 /// (target dev, source file) of the hard disks to copy; CD-ROM/floppy media are not copied.
-fn disks(root: &Element) -> Vec<(String, String)> {
-    let Some(devs) = root.get_child("devices") else { return vec![] };
+// shortcut: block devices and network disks are refused, add them when someone needs to move one
+fn disks(root: &Element) -> CmdResult<Vec<(String, String)>> {
+    let Some(devs) = root.get_child("devices") else { return Ok(vec![]) };
     devs.children
         .iter()
         .filter_map(|n| match n {
             XMLNode::Element(d) if d.name == "disk" && d.attributes.get("device").is_none_or(|v| v == "disk") => {
-                let src = d.get_child("source")?.attributes.get("file")?.clone();
-                Some((d.get_child("target")?.attributes.get("dev")?.clone(), src))
+                let src = &d.get_child("source")?.attributes;
+                let tgt = d.get_child("target")?.attributes.get("dev")?.clone();
+                Some(src.get("file").map(|f| (tgt.clone(), f.clone())).ok_or(format!("disk {tgt} is not a file, so it can't be moved")))
             }
             _ => None,
         })
@@ -185,7 +187,7 @@ fn do_migrate(progress: &dyn Fn(Progress), src: &Connect, dst: &Connect, uuid: &
     }
     let mut plan = Vec::new(); // (target, source vol, new vol xml, size)
     let mut need = 0u64;
-    for (tgt, path) in disks(&root) {
+    for (tgt, path) in disks(&root)? {
         let vol = StorageVol::lookup_by_path(src, &path)
             .map_err(|err| format!("disk {tgt} ({path}) is not in a storage pool, so it can't be copied: {err}"))?;
         let (fmt, chained) = vol_format(&vol)?;
@@ -276,7 +278,7 @@ mod tests {
     #[test]
     fn adapts_for_destination() {
         let mut root = Element::parse(XML.as_bytes()).unwrap();
-        assert_eq!(disks(&root), vec![("vda".to_string(), "/p/v.qcow2".to_string())]);
+        assert_eq!(disks(&root).unwrap(), vec![("vda".to_string(), "/p/v.qcow2".to_string())]);
         assert_eq!(networks(&root), vec!["default".to_string()]);
         adapt_xml(&mut root, "/usr/bin/kvm", &HashMap::from([("vda".to_string(), "/dst/v.qcow2".to_string())]));
         let mut buf = Vec::new();

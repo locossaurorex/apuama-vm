@@ -20,7 +20,7 @@
     if (!d) return;
     storageApi.pools(d).then((ps) => {
       if (d !== dest) return;
-      pools = ps.filter((p) => p.active);
+      pools = ps.filter((p) => p.active && !['logical', 'zfs', 'iscsi'].includes(p.kind)) // disks are moved as files;
       pool = [...pools].sort((a, b) => b.available - a.available)[0]?.name ?? '';
     }).catch((e) => toast(friendlyError(String(e))));
   });

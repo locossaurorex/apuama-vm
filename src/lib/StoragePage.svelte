@@ -193,7 +193,7 @@
               </div>
               <button class="btn ghost sm" disabled={busy} title={t('st.download')} onclick={() => downloadVol(v)}><Download size={14} /></button>
               {#if pool.kind !== 'iscsi'}<!-- LUNs belong to the target: libvirt can neither copy into the pool nor delete them -->
-              <button class="btn ghost sm" disabled={busy} title={t('st.cloneVol')} onclick={() => cloneVol(v)}><Copy size={14} /></button>
+              {#if pool.kind !== 'zfs'}<button class="btn ghost sm" disabled={busy} title={t('st.cloneVol')} onclick={() => cloneVol(v)}><Copy size={14} /></button>{/if}<!-- libvirt cannot copy zvols -->
               <button class="btn ghost sm danger" disabled={busy || v.used_by.length > 0} title={v.used_by.length ? t('st.inUse') : t('st.delete')} onclick={() => deleteVol(v)}><Trash2 size={14} /></button>
               {/if}
             </div>

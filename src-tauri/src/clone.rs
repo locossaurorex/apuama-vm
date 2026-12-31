@@ -21,15 +21,20 @@ fn kids<'a>(el: &'a Element, name: &'a str) -> impl Iterator<Item = &'a Element>
     })
 }
 
-/// (target dev, source file) of every disk that must be copied: writable, non-shared, file-backed.
-fn disks_to_copy(root: &Element) -> Vec<(String, String)> {
-    let Some(devs) = root.get_child("devices") else { return vec![] };
+/// (target dev, source path) of every disk that must be copied: writable and non-shared.
+/// One that cannot be copied is an error: the clone would write to the same disk as the original.
+fn disks_to_copy(root: &Element) -> CmdResult<Vec<(String, String)>> {
+    let Some(devs) = root.get_child("devices") else { return Ok(vec![]) };
     kids(devs, "disk")
         .filter(|d| d.attributes.get("device").is_none_or(|v| v == "disk"))
         .filter(|d| d.get_child("readonly").is_none() && d.get_child("shareable").is_none())
         .filter_map(|d| {
-            let src = d.get_child("source")?.attributes.get("file")?.clone();
-            Some((d.get_child("target")?.attributes.get("dev")?.clone(), src))
+            let src = &d.get_child("source")?.attributes;
+            let tgt = d.get_child("target")?.attributes.get("dev")?.clone();
+            Some(match src.get("file").or(src.get("dev")) {
+                Some(path) => Ok((tgt, path.clone())),
+                None => Err(format!("disk {tgt} is on the network, so it can't be copied")),
+            })
         })
         .collect()
 }
@@ -52,7 +57,9 @@ fn clone_xml(root: &mut Element, name: &str, new_paths: &HashMap<String, String>
             "disk" => {
                 let tgt = d.get_child("target").and_then(|t| t.attributes.get("dev")).cloned();
                 if let (Some(p), Some(s)) = (tgt.and_then(|t| new_paths.get(&t)), d.get_mut_child("source")) {
-                    s.attributes.insert("file".into(), p.clone());
+                    // same pool, same kind: a block device stays one
+                    let attr = if s.attributes.contains_key("dev") { "dev" } else { "file" };
+                    s.attributes.insert(attr.into(), p.clone());
                     // the copy is flattened: drop any backing chain described in the XML
                     d.children.retain(|n| !matches!(n, XMLNode::Element(c) if c.name == "backingStore"));
                 }
@@ -92,7 +99,7 @@ fn do_clone(c: &Connect, uuid: &str, name: &str) -> CmdResult<String> {
     }
     let xml = d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE | sys::VIR_DOMAIN_XML_SECURE).map_err(e)?;
     let mut root = Element::parse(xml.as_bytes()).map_err(|x| x.to_string())?;
-    let disks = disks_to_copy(&root);
+    let disks = disks_to_copy(&root)?;
 
     // overlays from external snapshots may not be known to their pool yet
     if let Ok(pools) = c.list_all_storage_pools(sys::VIR_CONNECT_LIST_STORAGE_POOLS_ACTIVE) {
@@ -150,7 +157,7 @@ mod tests {
     #[test]
     fn rewrites_for_clone() {
         let mut root = Element::parse(XML.as_bytes()).unwrap();
-        assert_eq!(disks_to_copy(&root), vec![("vda".to_string(), "/p/src.snap1".to_string())]);
+        assert_eq!(disks_to_copy(&root).unwrap(), vec![("vda".to_string(), "/p/src.snap1".to_string())]);
         clone_xml(&mut root, "dst", &HashMap::from([("vda".to_string(), "/p/dst-vda.qcow2".to_string())]));
         let mut buf = Vec::new();
         root.write_with_config(&mut buf, xmltree::EmitterConfig::new().write_document_declaration(false)).unwrap();
@@ -160,6 +167,17 @@ mod tests {
             assert!(!out.contains(gone), "{gone} still in {out}");
         }
         assert!(out.contains("/p/dst-vda.qcow2") && out.contains("/p/shared.img") && out.contains("/iso/x.iso"));
+    }
+
+    #[test]
+    fn never_shares_a_disk() {
+        let disk = |d: &str| Element::parse(format!("<domain><devices>{d}<target dev='vda'/></disk></devices></domain>").as_bytes()).unwrap();
+        let mut lv = disk("<disk type='block' device='disk'><source dev='/dev/vg0/a'/>");
+        assert_eq!(disks_to_copy(&lv).unwrap(), vec![("vda".to_string(), "/dev/vg0/a".to_string())]);
+        clone_xml(&mut lv, "b", &HashMap::from([("vda".to_string(), "/dev/vg0/b".to_string())]));
+        let src = lv.get_child("devices").unwrap().get_child("disk").unwrap().get_child("source").unwrap();
+        assert!(src.attributes.len() == 1 && src.attributes["dev"] == "/dev/vg0/b");
+        assert!(disks_to_copy(&disk("<disk type='network' device='disk'><source protocol='nbd' name='x'/>")).is_err());
     }
 
     /// Needs a shut-off throwaway VM: APUAMA_CLONE_SRC=<uuid> cargo test --lib -- --ignored real_clone

@@ -9,6 +9,7 @@ use virt::storage_pool::StoragePool;
 use virt::storage_vol::StorageVol;
 
 use crate::libvirt::{e, esc, AppState, CmdResult};
+use crate::storage::{create_disk, disk_kind, pool_kind};
 
 #[derive(Serialize)]
 pub struct PoolInfo {
@@ -87,6 +88,7 @@ pub async fn create_options(state: State<'_, AppState>, conn_id: String) -> CmdR
             .list_all_storage_pools(0)
             .map_err(e)?
             .into_iter()
+            .filter(|p| pool_kind(p).is_ok_and(|k| k != "iscsi")) // no room for new disks: only the target's LUNs
             .filter_map(|p| {
                 Some(PoolInfo {
                     name: p.get_name().ok()?,
@@ -189,10 +191,6 @@ pub(crate) fn valid_name(n: &str) -> bool {
     !n.is_empty() && n.len() <= 64 && n.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
 
-fn disk_format(path: &str) -> &'static str {
-    if path.ends_with(".qcow2") { "qcow2" } else { "raw" }
-}
-
 fn build_xml(s: &VmSpec, emulator: &str, disk_path: &str) -> String {
     let win = matches!(s.family, Family::Windows | Family::WindowsLegacy);
     let virtio = matches!(s.family, Family::Linux | Family::Other);
@@ -254,9 +252,9 @@ fn build_xml(s: &VmSpec, emulator: &str, disk_path: &str) -> String {
     x += "  <pm>\n    <suspend-to-mem enabled='no'/>\n    <suspend-to-disk enabled='no'/>\n  </pm>\n";
     x += "  <devices>\n";
     x += &format!("    <emulator>{}</emulator>\n", esc(emulator));
+    let (kind, attr, format) = disk_kind(disk_path);
     x += &format!(
-        "    <disk type='file' device='disk'>\n      <driver name='qemu' type='{}' discard='unmap'/>\n      <source file='{}'/>\n      <target dev='{disk_dev}' bus='{disk_bus}'/>\n      <boot order='{}'/>\n    </disk>\n",
-        disk_format(disk_path),
+        "    <disk type='{kind}' device='disk'>\n      <driver name='qemu' type='{format}' discard='unmap'/>\n      <source {attr}='{}'/>\n      <target dev='{disk_dev}' bus='{disk_bus}'/>\n      <boot order='{}'/>\n    </disk>\n",
         esc(disk_path),
         if s.iso.is_some() || s.pxe { 2 } else { 1 }
     );
@@ -313,17 +311,13 @@ pub async fn create_vm(state: State<'_, AppState>, conn_id: String, spec: VmSpec
         }
         let (emulator, _) = find_emulator(&c).ok_or("no usable x86_64 QEMU was found on this host")?;
 
-        // disk: create a qcow2 volume in the chosen pool, or reuse an existing file
+        // disk: create a volume in the chosen pool, or reuse an existing file
         let mut created: Option<StorageVol> = None;
         let disk_path = match (spec.disk_gib, &spec.existing_disk) {
             (_, Some(p)) if !p.is_empty() => p.clone(),
             (Some(gib), _) => {
                 let pool = StoragePool::lookup_by_name(&c, &spec.pool).map_err(e)?;
-                let vol_xml = format!(
-                    "<volume><name>{}.qcow2</name><capacity unit='GiB'>{gib}</capacity><target><format type='qcow2'/></target></volume>",
-                    esc(&spec.name)
-                );
-                let vol = StorageVol::create_xml(&pool, &vol_xml, 0).map_err(e)?;
+                let vol = create_disk(&pool, &spec.name, gib)?;
                 let path = vol.get_path().map_err(e)?;
                 created = Some(vol);
                 path

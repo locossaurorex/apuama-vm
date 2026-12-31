@@ -1703,15 +1703,11 @@ pub async fn add_disk(state: State<'_, AppState>, conn_id: String, uuid: String,
             ensure_scsi_controller(&d)?;
         }
         let pool = StoragePool::lookup_by_name(&c, &disk.pool).map_err(e)?;
-        let vol_xml = format!(
-            "<volume><name>{}-{target}.qcow2</name><capacity unit='GiB'>{}</capacity><target><format type='qcow2'/></target></volume>",
-            esc(&name),
-            disk.size_gib
-        );
-        let vol = StorageVol::create_xml(&pool, &vol_xml, 0).map_err(e)?;
+        let vol = crate::storage::create_disk(&pool, &format!("{name}-{target}"), disk.size_gib)?;
         let path = vol.get_path().map_err(e)?;
+        let (kind, attr, format) = crate::storage::disk_kind(&path);
         let dev = format!(
-            "<disk type='file' device='disk'><driver name='qemu' type='qcow2' discard='unmap'/><source file='{}'/><target dev='{target}' bus='{}'/></disk>",
+            "<disk type='{kind}' device='disk'><driver name='qemu' type='{format}' discard='unmap'/><source {attr}='{}'/><target dev='{target}' bus='{}'/></disk>",
             esc(&path),
             esc(&disk.bus)
         );

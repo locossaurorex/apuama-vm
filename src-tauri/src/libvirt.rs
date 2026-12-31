@@ -385,7 +385,7 @@ pub async fn delete_vm(state: State<'_, AppState>, conn_id: String, uuid: String
             .descendants()
             .filter(|n| n.has_tag_name("disk") && n.attribute("device") == Some("disk"))
             .filter(|n| !n.children().any(|c| c.has_tag_name("readonly") || c.has_tag_name("shareable")))
-            .filter_map(|n| n.children().find(|c| c.has_tag_name("source"))?.attribute("file").map(String::from))
+            .filter_map(|n| n.children().find(|c| c.has_tag_name("source")).and_then(|s| s.attribute("file").or(s.attribute("dev"))).map(String::from))
             .collect();
         d.undefine_flags(
             sys::VIR_DOMAIN_UNDEFINE_NVRAM

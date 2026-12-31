@@ -68,7 +68,7 @@
 | | Volumes: create, delete | ✅ |
 | | NFS pools | ✅ (checked against a real server) |
 | | LVM (existing volume group) and iSCSI pools | ✅ (checked against a real volume group and target; iSCSI without CHAP) |
-| | ZFS pool (existing zpool) | 🟡 (XML only unit-tested: this libvirt build has no ZFS backend, so it was never defined or run) |
+| | ZFS pool (existing zpool) | ✅ (checked against a real zpool; libvirt cannot copy zvols, so no cloning there) |
 | | Disk, multipath pools | ❌ |
 | | Clone volumes | ✅ |
 | | Upload / download volumes | ✅ (core tested round-trip against libvirt; file dialog not driven in the GUI) |

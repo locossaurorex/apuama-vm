@@ -11,6 +11,33 @@ use virt::sys;
 
 use crate::libvirt::{e, esc, AppState, CmdResult};
 
+pub(crate) fn pool_kind(p: &StoragePool) -> CmdResult<String> {
+    let xml = p.get_xml_desc(0).map_err(e)?;
+    Ok(roxmltree::Document::parse(&xml).ok().and_then(|d| d.root_element().attribute("type").map(String::from)).unwrap_or_default())
+}
+
+/// A disk for a VM: a qcow2 file, or a raw block device in LVM and ZFS pools, which have no files.
+pub(crate) fn create_disk(p: &StoragePool, name: &str, size_gib: u64) -> CmdResult<StorageVol> {
+    StorageVol::create_xml(p, &disk_vol_xml(&pool_kind(p)?, name, size_gib), 0).map_err(e)
+}
+
+fn disk_vol_xml(kind: &str, name: &str, size_gib: u64) -> String {
+    let name = esc(name);
+    match kind {
+        "logical" | "zfs" => format!("<volume><name>{name}</name><capacity unit='GiB'>{size_gib}</capacity></volume>"),
+        _ => format!("<volume><name>{name}.qcow2</name><capacity unit='GiB'>{size_gib}</capacity><target><format type='qcow2'/></target></volume>"),
+    }
+}
+
+/// (disk type, source attribute, driver format) for a path: QEMU refuses a block device declared as a file.
+pub(crate) fn disk_kind(path: &str) -> (&'static str, &'static str, &'static str) {
+    if path.starts_with("/dev/") {
+        ("block", "dev", "raw")
+    } else {
+        ("file", "file", if path.ends_with(".qcow2") { "qcow2" } else { "raw" })
+    }
+}
+
 fn valid_name(n: &str) -> bool {
     !n.is_empty() && n.len() <= 128 && n.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
@@ -43,7 +70,11 @@ pub async fn list_pools(state: State<'_, AppState>, conn_id: String) -> CmdResul
                 .find(|n| n.has_tag_name("path") && n.parent().map(|p| p.has_tag_name("target")).unwrap_or(false))
                 .and_then(|n| n.text())
                 .map(String::from);
-            let info = p.get_info().ok();
+            let mut info = p.get_info().ok();
+            // libvirt loses count when a resized volume is deleted (seen on ZFS: 2^64 bytes used); a refresh recounts
+            if info.as_ref().is_some_and(|i| i.allocation > i.capacity || i.available > i.capacity) && p.refresh(0).is_ok() {
+                info = p.get_info().ok();
+            }
             let active = p.is_active().unwrap_or(false);
             out.push(Pool {
                 name: p.get_name().map_err(e)?,
@@ -254,8 +285,7 @@ pub async fn create_volume(state: State<'_, AppState>, conn_id: String, pool: St
         }
         let fmt = if vol.format == "raw" { "raw" } else { "qcow2" };
         let p = StoragePool::lookup_by_name(&c, &pool).map_err(e)?;
-        let kind = roxmltree::Document::parse(&p.get_xml_desc(0).map_err(e)?).ok().and_then(|d| d.root_element().attribute("type").map(String::from)).unwrap_or_default();
-        let xml = match kind.as_str() {
+        let xml = match pool_kind(&p)?.as_str() {
             "iscsi" => return Err("volumes of an iSCSI pool are its LUNs; they cannot be created here".into()),
             // logical volumes and zvols are raw block devices: no file format
             "logical" | "zfs" => format!("<volume><name>{}</name><capacity unit='GiB'>{}</capacity></volume>", esc(&vol.name), vol.size_gib),
@@ -470,6 +500,13 @@ mod tests {
 
     #[test]
     fn clone_keeps_format_and_size() {
+        for kind in ["logical", "zfs"] {
+            let x = disk_vol_xml(kind, "vm-vdb", 5);
+            assert!(x.contains("<name>vm-vdb</name>") && !x.contains("format"), "{x}");
+        }
+        assert!(disk_vol_xml("dir", "vm", 5).contains("<name>vm.qcow2</name>"));
+        assert_eq!(disk_kind("/dev/zvol/tank/vm.qcow2"), ("block", "dev", "raw"));
+        assert_eq!(disk_kind("/images/vm.qcow2"), ("file", "file", "qcow2"));
         let src = "<volume><name>a</name><target><path>/x/a</path><format type='qcow2'/></target></volume>";
         let x = clone_xml("b", 1 << 30, src).unwrap();
         assert!(x.contains("<name>b</name>") && x.contains("1073741824") && x.contains("type='qcow2'"), "{x}");

@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { mount, unmount, flushSync } from 'svelte';
 import { mockIPC, clearMocks } from '@tauri-apps/api/mocks';
 import App from '../App.svelte';
-import { app } from './store.svelte.js';
+import { app, friendlyError } from './store.svelte.js';
 import { i18n, t } from './i18n.svelte.js';
 import { fakeBackend, shapes, CONN, ON, OFF } from './fakeBackend.js';
 
@@ -91,6 +91,12 @@ describe('actions', () => {
     await openVm(ON, 'hardware');
     expect(text()).toContain('iscsi://10.0.0.1:3260/iqn.test:disk/0');
   });
+  it.each([
+    ["disk vda is on the network, so it can't be copied", 'err.diskNet'],
+    ["disk vda is not a file, so it can't be moved", 'err.diskNotFile'],
+    ["cannot create 'tank/v': out of space", 'err.vgFull'],
+    ["unable to execute QEMU command 'block_resize': Cannot grow device files", 'err.blockGrow'],
+  ])('explains: %s', (raw, key) => expect(friendlyError(raw)).toContain(t(key, { v: 'vda' })));
   it('iSCSI volumes cannot be cloned or deleted', async () => {
     app.hostView = { connId: CONN, page: 'storage' }; await settle();
     expect(() => button(t('st.cloneVol'))).not.toThrow();

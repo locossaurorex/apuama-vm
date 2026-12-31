@@ -20,6 +20,7 @@ export default {
   'conn.pwTitle': 'Contraseña SSH', 'conn.pwMsg': '{uri} necesita una contraseña (o la frase de paso de tu clave SSH). Solo se guarda en memoria.',
   'conn.pwWrong': 'Contraseña incorrecta para {uri}. Inténtalo de nuevo.', 'conn.pwLabel': 'Contraseña',
   'conn.libvirtUri': 'URI de libvirt', 'conn.session': 'Sesión de usuario (qemu:///session)', 'conn.connect': 'Conectar',
+  'conn.offline': 'Desconectado', 'conn.reconnect': 'Reconectar', 'conn.remove': 'Eliminar conexión guardada',
   'conn.connecting': 'Conectando…', 'conn.failed': 'No se pudo conectar a {uri}: {err}',
   'tab.overview': 'Resumen', 'tab.console': 'Consola', 'tab.serial': 'Terminal',
   'ser.idle': 'Desconectado', 'ser.connecting': 'Conectando…', 'ser.connected': 'Conectado', 'ser.closed': 'Consola cerrada', 'ser.error': 'Error',

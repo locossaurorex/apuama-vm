@@ -1,10 +1,10 @@
 <script>
   import { t } from './i18n.svelte.js';
-  import { Plus, LayoutGrid, Unplug, Languages, Database, Network, Info, Search } from '@lucide/svelte';
+  import { Plus, LayoutGrid, Unplug, Languages, Database, Network, Info, Search, RefreshCw, Trash2 } from '@lucide/svelte';
   import AboutDialog from './AboutDialog.svelte';
   let showAbout = $state(false);
   import { i18n, setLocale, LOCALES } from './i18n.svelte.js';
-  import { app, removeConnection } from './store.svelte.js';
+  import { app, addConnection, offlineUris, removeConnection } from './store.svelte.js';
   import StatePill from './StatePill.svelte';
   let { onconnect } = $props();
 </script>
@@ -53,6 +53,18 @@
         {/each}
       </div>
     {/each}
+    {#each offlineUris() as uri (uri)}
+      <div class="off">
+        <div class="offt">
+          <div class="offuri" title={uri}>{uri}</div>
+          <div role="status">{t(app.connecting[uri] ? 'conn.connecting' : 'conn.offline')}</div>
+        </div>
+        {#if !app.connecting[uri]}
+          <button class="icon" title={t('conn.reconnect')} aria-label={`${t('conn.reconnect')}: ${uri}`} onclick={() => addConnection(uri, false)}><RefreshCw size={14} /></button>
+          <button class="icon rm" title={t('conn.remove')} aria-label={`${t('conn.remove')}: ${uri}`} onclick={() => removeConnection(uri)}><Trash2 size={14} /></button>
+        {/if}
+      </div>
+    {/each}
   </div>
 
   <button class="btn ghost add" onclick={onconnect}><Plus size={16} /> {t('nav.newConnection')}</button>
@@ -80,6 +92,10 @@
   .gact { display: flex; gap: 2px; }
   .ghead:hover .icon { opacity: 1; } .icon:hover { color: var(--danger); }
   .icon.add-vm { opacity: 1; } .icon.add-vm:hover { color: var(--accent); }
+  .off { display: flex; align-items: center; gap: 4px; padding: 6px 10px; font-size: 12px; color: var(--text-3); }
+  .offt { flex: 1; min-width: 0; }
+  .offuri { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
+  .off .icon { opacity: 1; padding: 4px; } .off .icon:hover { color: var(--accent); } .off .icon.rm:hover { color: var(--danger); }
   .find kbd { margin-left: auto; font: inherit; font-size: 11px; color: var(--text-3); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; }
   .nav { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; color: var(--text-2);
     font: inherit; font-size: 14px; padding: 9px 10px; border-radius: 10px; cursor: pointer; text-align: left; }

@@ -27,6 +27,7 @@ const en = {
   'conn.host': 'Host', 'conn.port': 'Port', 'conn.sshHint': 'Uses your SSH key (ssh-agent) when it works; otherwise you will be asked for the password. The host key must already be known (connect once with ssh in a terminal).',
   'conn.pwTitle': 'SSH password', 'conn.pwMsg': '{uri} needs a password (or the passphrase of your SSH key). It is kept in memory only.', 'conn.pwWrong': 'Wrong password for {uri}. Try again.', 'conn.pwLabel': 'Password',
   'conn.libvirtUri': 'libvirt URI', 'conn.session': 'User session (qemu:///session)', 'conn.connect': 'Connect',
+  'conn.offline': 'Offline', 'conn.reconnect': 'Reconnect', 'conn.remove': 'Remove saved connection',
   'conn.connecting': 'Connecting…', 'conn.failed': 'Could not connect to {uri}: {err}',
   // vm detail
   'tab.overview': 'Overview', 'tab.console': 'Console', 'tab.serial': 'Terminal',
@@ -281,6 +282,7 @@ const pt = {
   'conn.host': 'Host', 'conn.port': 'Porta', 'conn.sshHint': 'Usa sua chave SSH (ssh-agent) quando funciona; senão a senha é pedida. A chave do host precisa já ser conhecida (conecte uma vez com ssh num terminal).',
   'conn.pwTitle': 'Senha SSH', 'conn.pwMsg': '{uri} precisa de senha (ou da frase-senha da sua chave SSH). Ela fica só na memória.', 'conn.pwWrong': 'Senha errada para {uri}. Tente de novo.', 'conn.pwLabel': 'Senha',
   'conn.libvirtUri': 'URI libvirt', 'conn.session': 'Sessão do usuário (qemu:///session)', 'conn.connect': 'Conectar',
+  'conn.offline': 'Desconectado', 'conn.reconnect': 'Reconectar', 'conn.remove': 'Remover conexão salva',
   'conn.connecting': 'Conectando…', 'conn.failed': 'Falha ao conectar em {uri}: {err}',
   'tab.overview': 'Visão geral', 'tab.console': 'Console', 'tab.serial': 'Terminal',
   'ser.idle': 'Desconectado', 'ser.connecting': 'Conectando…', 'ser.connected': 'Conectado', 'ser.closed': 'Console encerrado', 'ser.error': 'Erro',

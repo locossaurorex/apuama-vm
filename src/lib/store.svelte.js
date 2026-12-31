@@ -7,6 +7,8 @@ const SAVED_KEY = 'apuama.connections';
 
 export const app = $state({
   hosts: [],          // HostInfo[]
+  saved: [],          // saved URIs; the ones missing from `hosts` are offline
+  connecting: {},     // uri -> true while a connection attempt is running
   domains: {},        // connId -> DomainInfo[]
   history: {},        // `${connId}|${uuid}` -> { cpu: number[], mem: number[] }
   selected: null,     // { connId, uuid } | null
@@ -30,7 +32,8 @@ function savedUris() {
 // Edit the saved list one entry at a time: rebuilding it from the connected hosts
 // would forget every saved host that happened to be unreachable at startup.
 function saveUris(uris) {
-  localStorage.setItem(SAVED_KEY, JSON.stringify([...new Set(uris)]));
+  app.saved = [...new Set(uris)];
+  localStorage.setItem(SAVED_KEY, JSON.stringify(app.saved));
 }
 
 /** Hosts in the order they were saved; ones not in the list go last. */
@@ -43,7 +46,15 @@ export function inSavedOrder(hosts, uris) {
 const SSH_AUTH_RE = /Permission denied|authentication failed|wrong passphrase|No user interaction callback|failed to retrieve user response|Authentication callback not provided/i;
 const HOST_KEY_RE = /Host key verification failed|host key .* was not accepted/i;
 
+export const offlineUris = () => app.saved.filter((u) => !app.hosts.some((h) => h.id === u));
+
 export async function addConnection(uri, save = true) {
+  app.connecting[uri] = true;
+  try { return await tryConnect(uri, save); }
+  finally { delete app.connecting[uri]; }
+}
+
+async function tryConnect(uri, save) {
   let password = null;
   for (;;) {
     try {
@@ -216,9 +227,11 @@ export function selectedDomain() {
 }
 
 export async function start() {
-  await Promise.all(savedUris().map((u) => addConnection(u, false)));
   setInterval(() => app.hosts.forEach((h) => refresh(h.id).catch(() => reconnect(h.id))), 2000);
   setInterval(() => app.hosts.forEach((h) => refreshHost(h.id)), 10000);
+  // last: a host that is down takes long to fail and must not hold back the refresh of the others
+  app.saved = savedUris();
+  await Promise.all(app.saved.map((u) => addConnection(u, false)));
 }
 
 export const fmtRate = (bps) => {

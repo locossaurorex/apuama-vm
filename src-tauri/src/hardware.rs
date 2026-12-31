@@ -1145,6 +1145,59 @@ pub async fn add_dimm(state: State<'_, AppState>, conn_id: String, uuid: String,
     .map_err(|x| x.to_string())?
 }
 
+/// The last plugged DIMM of this size (the least likely to be in use) and how many there are.
+fn find_dimm(xml: &str, size_mib: u64) -> CmdResult<(Option<String>, usize)> {
+    let doc = roxmltree::Document::parse(xml).map_err(|x| x.to_string())?;
+    let found: Vec<_> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("memory") && n.attribute("model") == Some("dimm"))
+        .filter(|n| n.descendants().any(|s| s.has_tag_name("size") && to_mib(&s) == size_mib))
+        .collect();
+    Ok((found.last().map(|n| xml[n.range()].to_string()), found.len()))
+}
+
+/// A Linux guest asked to give back memory it is using can freeze for good, so leave it this much.
+const DIMM_MARGIN_MIB: u64 = 256;
+
+/// Memory the guest could free right now, when its balloon driver reports it.
+/// shortcut: up to 5 s old (the stats period), the confirmation in the UI covers that gap.
+fn usable_mib(d: &Domain) -> Option<u64> {
+    let stats = d.memory_stats(0).ok()?;
+    stats.iter().find(|s| s.tag == sys::VIR_DOMAIN_MEMORY_STAT_USABLE).map(|s| s.val / 1024)
+}
+
+/// Unplug a DIMM. Live, it is only a request to the guest: libvirt reports success even when the
+/// guest has not answered, so the config keeps the DIMM until it is really gone.
+#[tauri::command]
+pub async fn remove_dimm(state: State<'_, AppState>, conn_id: String, uuid: String, size_mib: u64) -> CmdResult<()> {
+    let c = state.conn(&conn_id)?;
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let d = lookup(&c, &uuid)?;
+        let config = || d.get_xml_desc(sys::VIR_DOMAIN_XML_INACTIVE).map_err(e).and_then(|x| find_dimm(&x, size_mib));
+        let (in_config, kept) = config()?;
+        if d.is_active().unwrap_or(false) {
+            let live = || d.get_xml_desc(0).map_err(e).and_then(|x| find_dimm(&x, size_mib));
+            let (dimm, before) = live()?;
+            // fewer live than configured: an earlier request was honoured late
+            if let Some(dimm) = dimm.filter(|_| before >= kept) {
+                if usable_mib(&d).is_some_and(|free| free < size_mib + DIMM_MARGIN_MIB) {
+                    return Err("the guest is using the memory of this DIMM".into());
+                }
+                d.detach_device_flags(&dimm, sys::VIR_DOMAIN_AFFECT_LIVE).map_err(e)?;
+                if live()?.1 >= before {
+                    return Err("the guest did not release the DIMM".into());
+                }
+            }
+        }
+        match in_config {
+            Some(dimm) => d.detach_device_flags(&dimm, sys::VIR_DOMAIN_AFFECT_CONFIG).map(|_| ()).map_err(e),
+            None => Ok(()),
+        }
+    })
+    .await
+    .map_err(|x| x.to_string())?
+}
+
 fn numa_cells(root: &Element) -> u32 {
     root.get_child("cpu").and_then(|c| c.get_child("numa")).map(|n| n.children.iter().filter(|c| matches!(c, XMLNode::Element(e) if e.name == "cell")).count() as u32).unwrap_or(0)
 }
@@ -1968,6 +2021,10 @@ mod tests {
         assert!(!roundtrip(&root).contains("maxMemory"));
         assert!(dimm_xml(256).unwrap().contains("<size unit='MiB'>256") && dimm_xml(100).is_err());
         assert_eq!(parse_mem_hotplug("<domain><maxMemory slots='2' unit='MiB'>2048</maxMemory><devices><memory model='dimm'><target><size unit='MiB'>512</size></target></memory></devices></domain>"), (2048, 2, vec![512]));
+        let two = "<domain><devices><memory model='dimm'><target><size unit='KiB'>524288</size></target><alias name='dimm0'/></memory><memory model='dimm'><target><size unit='MiB'>512</size></target><alias name='dimm1'/></memory></devices></domain>";
+        let (last, n) = find_dimm(two, 512).unwrap();
+        assert!(n == 2 && last.unwrap().contains("dimm1"));
+        assert_eq!(find_dimm(two, 256).unwrap(), (None, 0));
     }
 
     #[test]

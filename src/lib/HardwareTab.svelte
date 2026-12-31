@@ -99,6 +99,10 @@
   $effect(() => { if (hw) { slots = hw.mem_slots; hotMax = hw.max_memory_mib || hw.memory_mib * 2; } });
   const saveHotplug = () => run(() => hwApi.setMaxMemory(connId, uuid, slots, hotMax), t('hw.savedRes') + nextBoot());
   const plugDimm = () => run(() => hwApi.addDimm(connId, uuid, dimmMib), t('hw.dimmAdded'));
+  async function unplugDimm(mib) {
+    if (!running || (await confirmAsk(t('hw.dimmTitle', { s: fmtMem(mib * 1024) }), t('hw.dimmMsg'), { danger: true, confirmLabel: t('common.remove') })))
+      run(() => hwApi.removeDimm(connId, uuid, mib), t('hw.dimmRemoved'));
+  }
   const HV = ['relaxed', 'vapic', 'spinlocks', 'vpindex', 'runtime', 'synic', 'stimer', 'reset', 'frequencies', 'tlbflush', 'ipi'];
   const HV_DEFAULT = ['relaxed', 'vapic', 'spinlocks', 'vpindex', 'synic', 'stimer'];
   const HV_DEPS = { stimer: 'synic', tlbflush: 'vpindex', ipi: 'vpindex' };
@@ -348,7 +352,12 @@
         <button class="btn sm" disabled={busy || running || (slots === hw.mem_slots && (!slots || hotMax === hw.max_memory_mib))} onclick={saveHotplug}><Save size={14} /> {t('common.save')}</button>
       </div>
       {#if hw.mem_slots}
-        {#if hw.dimms.length}<small>{t('hw.dimmList', { l: hw.dimms.map((d) => fmtMem(d * 1024)).join(' · ') })}</small>{/if}
+        {#each hw.dimms as d}
+          <div class="row">
+            <span style="flex: 1">DIMM · {fmtMem(d * 1024)}</span>
+            <button class="btn ghost sm danger" disabled={busy} title={t('hw.removeDimm')} aria-label={t('hw.removeDimm')} onclick={() => unplugDimm(d)}><Trash2 size={14} /></button>
+          </div>
+        {/each}
         <div class="row hp">
           <label>{t('hw.dimmSize')} (MiB)<input type="number" min="128" step="128" bind:value={dimmMib} disabled={busy} /></label>
           <button class="btn primary sm" disabled={busy || hw.dimms.length >= hw.mem_slots} onclick={plugDimm}><Plus size={14} /> {t('hw.addDimm')}</button>

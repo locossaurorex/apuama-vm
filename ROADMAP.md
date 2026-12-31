@@ -42,7 +42,7 @@
 | | Per-disk TRIM | ✅ |
 | | Disk cache mode | ✅ |
 | | Disk I/O mode | ✅ |
-| | Network disks (NBD, iSCSI) | 🟡 (attach tested in the app on a shut-off VM; never connected to a real server) |
+| | Network disks (NBD, iSCSI) | ✅ (checked against real NBD and iSCSI servers; no authentication) |
 | | NICs: add, remove, plug/unplug cable | ✅ |
 | | Change the network or model of an existing NIC | ✅ |
 | | Removable media | ✅ |
@@ -66,8 +66,8 @@
 | | Snapshot tree | ✅ |
 | **Storage** | Directory pools: list, create, start/stop, autostart, remove | ✅ |
 | | Volumes: create, delete | ✅ |
-| | NFS pools | 🟡 (XML validated by libvirt; not mounted against a real server) |
-| | LVM (existing volume group) and iSCSI pools | 🟡 (XML validated by libvirt; not run against a real VG/target) |
+| | NFS pools | ✅ (checked against a real server) |
+| | LVM (existing volume group) and iSCSI pools | ✅ (checked against a real volume group and target; iSCSI without CHAP) |
 | | ZFS pool (existing zpool) | 🟡 (XML only unit-tested: this libvirt build has no ZFS backend, so it was never defined or run) |
 | | Disk, multipath pools | ❌ |
 | | Clone volumes | ✅ |

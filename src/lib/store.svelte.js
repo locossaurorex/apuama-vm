@@ -208,6 +208,8 @@ export function friendlyError(msg) {
     [/^the destination already has a VM "([^"]+)"/i, 'err.destExists'],
     [/^storage pool "([^"]+)" is not active on the destination/i, 'err.destPool'],
     [/^pool "([^"]+)" on the destination already has a volume "([^"]+)"/i, 'err.destVol'],
+    [/insufficient free space/i, 'err.vgFull'],
+    [/storage volume '([^']+)' exists already/i, 'err.volExists'],
     [/^not enough space in pool "([^"]+)": needs (\d+) GiB, has (\d+) GiB/i, 'err.noSpace'],
     [/^disk (\S+) has snapshots/i, 'err.diskSnapshots'],
   ];

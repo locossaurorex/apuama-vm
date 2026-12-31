@@ -12,6 +12,9 @@
   let uuid = $derived(dom.uuid);
   let running = $derived(dom.state === 'running' || dom.state === 'paused');
 
+  // a file by its name; a network disk whole, since its last part can be just the LUN number
+  const diskName = (src) => (src.includes('://') ? src : src.split('/').pop());
+
   let hw = $state(null);
   let opts = $state(null);
   let busy = $state(false);
@@ -44,7 +47,7 @@
       video = hw.video;
       sound = hw.sound;
       const items = [
-        ...hw.disks.map((d) => ({ key: `disk:${d.target}`, kind: d.device, label: d.device === 'cdrom' ? 'media.cdrom' : d.device === 'floppy' ? 'media.floppy' : 'hw.disk', sub: `${d.target} · ${d.source ? d.source.split('/').pop() : t('hw.empty')}`, order: d.boot_order })),
+        ...hw.disks.map((d) => ({ key: `disk:${d.target}`, kind: d.device, label: d.device === 'cdrom' ? 'media.cdrom' : d.device === 'floppy' ? 'media.floppy' : 'hw.disk', sub: `${d.target} · ${d.source ? diskName(d.source) : t('hw.empty')}`, order: d.boot_order })),
         ...hw.nics.map((n) => ({ key: `nic:${n.mac}`, kind: 'nic', label: 'hw.nicPxe', sub: `${n.source ?? n.kind} · ${n.mac}`, order: n.boot_order })),
       ];
       boot = [
@@ -501,7 +504,7 @@
         <div class="row">
           <div class="dev"><b>{d.target}</b><span>{d.bus.toUpperCase()} · {d.format ?? '?'}</span></div>
           <div class="fill">
-            <div class="file" title={d.source}>{d.source?.split('/').pop() ?? '—'}</div>
+            <div class="file" title={d.source}>{d.source ? diskName(d.source) : '—'}</div>
             {#if d.capacity_bytes}
               <div class="bar"><i style="width:{pct(d)}%"></i></div>
               <small>{t('hw.usedHost', { a: fmtMem(d.allocation_bytes / 1024), c: fmtMem(d.capacity_bytes / 1024) })}</small>

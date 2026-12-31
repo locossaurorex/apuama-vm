@@ -189,11 +189,13 @@
               <span class="ic"><FileBox size={15} /></span>
               <div class="vn">
                 <b title={v.path}>{v.name}</b>
-                <small>{v.format ?? '?'} · {gib(v.allocation)} / {gib(v.capacity)} · {v.used_by.length ? t('st.usedBy', { v: v.used_by.join(', ') }) : t('st.unused')}</small>
+                <small>{v.format ? `${v.format} · ` : ''}{gib(v.allocation)} / {gib(v.capacity)} · {v.used_by.length ? t('st.usedBy', { v: v.used_by.join(', ') }) : t('st.unused')}</small>
               </div>
               <button class="btn ghost sm" disabled={busy} title={t('st.download')} onclick={() => downloadVol(v)}><Download size={14} /></button>
+              {#if pool.kind !== 'iscsi'}<!-- LUNs belong to the target: libvirt can neither copy into the pool nor delete them -->
               <button class="btn ghost sm" disabled={busy} title={t('st.cloneVol')} onclick={() => cloneVol(v)}><Copy size={14} /></button>
               <button class="btn ghost sm danger" disabled={busy || v.used_by.length > 0} title={v.used_by.length ? t('st.inUse') : t('st.delete')} onclick={() => deleteVol(v)}><Trash2 size={14} /></button>
+              {/if}
             </div>
           {:else}
             <p class="empty">{t('st.noVolumes')}</p>

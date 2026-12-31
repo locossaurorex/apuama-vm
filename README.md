@@ -86,6 +86,7 @@ Your user needs access to libvirt (usually membership of the `libvirt` group).
 ```sh
 npm install
 npm run tauri dev      # development
+npm test                # frontend and interface tests (no libvirt needed)
 npm run tauri build    # release bundle (.deb, .rpm, AppImage)
 ```
 

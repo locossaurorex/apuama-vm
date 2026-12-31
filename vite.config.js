@@ -14,5 +14,7 @@ export default defineConfig({
     // the inotify queue and silently drops events for the frontend sources
     watch: { ignored: ['**/src-tauri/**'] },
   },
+  // vitest resolves Svelte's server build unless told these are browser components
+  resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
   build: { target: 'es2022', chunkSizeWarningLimit: 2000 },
 });
